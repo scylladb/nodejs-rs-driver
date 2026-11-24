@@ -244,26 +244,6 @@ namespace dataTypes {
 }
 
 /**
- * Map of Data types by code
- * @internal
- * @private
- */
-const _dataTypesByCode: { [code: number]: string } = (function () {
-    const result: { [code: number]: string } = {};
-    for (const key in dataTypes) {
-        if (!Object.prototype.hasOwnProperty.call(dataTypes, key)) {
-            continue;
-        }
-        const val = (dataTypes as { [key: string]: any })[key];
-        if (typeof val !== "number") {
-            continue;
-        }
-        result[val] = key;
-    }
-    return result;
-})();
-
-/**
  * Represents the distance of Cassandra node as assigned by a LoadBalancingPolicy relatively to the driver instance.
  */
 enum distance {
@@ -362,60 +342,6 @@ const _longOneThousand = Long.fromInt(1000);
  * @private
  */
 let _timestampTicks = 0;
-
-/**
- * Gets the data type name for a given type definition
- * @ignore
- * @internal
- * @throws {ArgumentError}
- */
-function getDataTypeNameByCode(item: any): string {
-    if (!item || typeof item.code !== "number") {
-        throw new errors.ArgumentError("Invalid signature type definition");
-    }
-    const typeName = _dataTypesByCode[item.code];
-    if (!typeName) {
-        throw new errors.ArgumentError(
-            util.format("Type with code %d not found", item.code),
-        );
-    }
-    if (!("info" in item) || !item.info) {
-        return typeName;
-    }
-    // special case for vector
-    if (
-        item.code === dataTypes.custom &&
-        "customTypeName" in item &&
-        item.customTypeName === "vector"
-    ) {
-        return (
-            "vector<" +
-            getDataTypeNameByCode(item.info[0]) +
-            ", " +
-            item.info[1] +
-            ">"
-        );
-    }
-    if (Array.isArray(item.info)) {
-        return (
-            typeName +
-            "<" +
-            item.info
-                .map(function (t: any) {
-                    return getDataTypeNameByCode(t);
-                })
-                .join(", ") +
-            ">"
-        );
-    }
-    if (typeof item.info.code === "number") {
-        return typeName + "<" + getDataTypeNameByCode(item.info) + ">";
-    }
-    if (item.code === dataTypes.udt) {
-        return item.info.name;
-    }
-    return typeName;
-}
 
 // classes
 
@@ -595,7 +521,6 @@ export {
     consistencies,
     consistencyToString,
     dataTypes,
-    getDataTypeNameByCode,
     distance,
     logLevels,
     protocolVersion,

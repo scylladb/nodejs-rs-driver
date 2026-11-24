@@ -22,6 +22,9 @@ async function myTest(): Promise<void> {
 
     types.protocolVersion.isSupported(types.protocolVersion.v4);
 
+    // @ts-expect-error The encoder uses this function, but the types module does not export it.
+    types.getDataTypeNameByCode({ code: types.dataTypes.int });
+
     // logLevels enum
     let ll: types.logLevels;
     ll = types.logLevels.trace;

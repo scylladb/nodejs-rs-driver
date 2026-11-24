@@ -18,6 +18,7 @@ import Vector = require("./types/vector");
 import { throwNotSupported } from "./new-utils";
 import { FrameReader } from "./reader";
 import { ColumnInfo, UdtInfo } from "./types/cql-utils";
+import { getDataTypeNameByCode } from "./types/data-type-names";
 import type { ExecutionOptions } from "./execution-options";
 import { GrowableBuffer } from "./growable-buffer";
 
@@ -1217,7 +1218,7 @@ class EncoderMembers {
         if (offset !== buffer.length) {
             throw new TypeError("Extra bytes found after decoding the vector");
         }
-        const typeInfo = types.getDataTypeNameByCode(subtype);
+        const typeInfo = getDataTypeNameByCode(subtype);
         return new Vector(rv, typeInfo);
     }
 
