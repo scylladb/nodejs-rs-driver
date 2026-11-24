@@ -3,6 +3,7 @@ import {
     Client,
     ExecutionProfile,
     policies,
+    SslOptions,
     types,
 } from "@scylladb/driver";
 
@@ -139,6 +140,12 @@ async function myTest(): Promise<any> {
             ["host1"],
         ),
     });
+
+    // SslOptions is a type of the client options.
+    const sslOptions: SslOptions = { rejectUnauthorized: true };
+    new Client({ contactPoints: ["h1"], localDataCenter: "dc1", sslOptions });
+    // @ts-expect-error main.js has no SslOptions value.
+    new SslOptions();
 }
 
 function useResult(err: Error, rs: types.ResultSet): void {

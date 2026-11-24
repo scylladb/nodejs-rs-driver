@@ -543,6 +543,7 @@ export interface ClientOptions {
 /**
  * SSL/TLS options for secure connections.
  * Based on Node.js tls.ConnectionOptions which extends SecureContextOptions and CommonConnectionOptions.
+ * @hideconstructor
  */
 class SslOptions {
     // All of the comments are copied from Node.js docs for tls version of this class
