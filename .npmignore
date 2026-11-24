@@ -30,3 +30,8 @@ coverage
 *.profraw
 scripts
 codecov.yml
+# Users must get the declaration files, not the TypeScript sources.
+# TypeScript resolves a module to its .ts source before its .d.ts file.
+# So with the sources in the package, users would compile them with their own settings.
+lib/**/*.ts
+!lib/**/*.d.ts

@@ -7,7 +7,7 @@
 // Because it packs the built files, run `npm run build:ts` first.
 //
 // It checks each TypeScript source in lib/ against the package. It fails when the package
-// does not have the emitted .js and .d.ts of the source.
+// has the source, or when it does not have the emitted .js and .d.ts of the source.
 //
 // Usage: node scripts/pack-for-typescript-tests.js
 
@@ -51,6 +51,11 @@ function checkPackage(files) {
     const packed = new Set(files);
     const problems = [];
     for (const source of typeScriptSources()) {
+        if (packed.has(source)) {
+            problems.push(
+                `${source} is in the package, but users must get its declarations`,
+            );
+        }
         const base = source.slice(0, -".ts".length);
         for (const output of [`${base}.js`, `${base}.d.ts`]) {
             if (!packed.has(output)) {

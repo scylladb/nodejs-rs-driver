@@ -146,6 +146,12 @@ async function myTest(): Promise<any> {
     new Client({ contactPoints: ["h1"], localDataCenter: "dc1", sslOptions });
     // @ts-expect-error main.js has no SslOptions value.
     new SslOptions();
+
+    // The deprecated DSE providers always throw, so they are not in the declarations.
+    // @ts-expect-error
+    new auth.DseGssapiAuthProvider();
+    // @ts-expect-error
+    new auth.DsePlainTextAuthProvider();
 }
 
 function useResult(err: Error, rs: types.ResultSet): void {
