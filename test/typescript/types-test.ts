@@ -1,4 +1,4 @@
-import { types, Client } from "../../main";
+import { types, Client } from "@scylladb/driver";
 import Uuid = types.Uuid;
 import TimeUuid = types.TimeUuid;
 import Long = types.Long;

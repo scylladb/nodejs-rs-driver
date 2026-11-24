@@ -1,4 +1,10 @@
-import { auth, Client, ExecutionProfile, policies, types } from "../../main";
+import {
+    auth,
+    Client,
+    ExecutionProfile,
+    policies,
+    types,
+} from "@scylladb/driver";
 
 /*
  * TypeScript definitions compilation tests for Client class.

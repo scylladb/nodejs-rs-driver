@@ -4,7 +4,10 @@
     "lib": ["es2015"],
     "target": "es2015",
     "sourceMap": false,
-    "strict": true
+    "strict": true,
+    /* The tests compile against the packed package. With this setting, an error in a
+       published declaration file fails the tests, as it fails the build of a user. */
+    "skipLibCheck": false
   },
   "exclude": ["node_modules"]
 }
