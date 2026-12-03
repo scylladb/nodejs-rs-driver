@@ -1,17 +1,36 @@
 {
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
     "extends": [
-        "config:recommended"
+        "config:recommended",
+        "helpers:pinGitHubActionDigestsToSemver",
+        "group:allNonMajor"
     ],
     "commitBodyTable": true,
-    "description": "Renovate runs here for one job only: keeping the ScyllaDB version used by CI up to date. Every other ecosystem (npm, cargo, GitHub Actions) is handled by Dependabot, hence the restricted `enabledManagers`.",
-    "enabledManagers": [
-        "custom.regex"
+    // Keep the PR body short: drop the config description, rebase checkbox, footer
+    // and inline release notes. The table links to the release notes instead.
+    "prBodyTemplate": "{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}",
+    "prBodyColumns": [
+        "Package",
+        "Type",
+        "Update",
+        "Change",
+        "Pending",
+        "Release notes"
     ],
+    "prBodyDefinitions": {
+        "Release notes": "{{#each releases}}{{#if releaseNotes.url}}[{{{version}}}]({{{releaseNotes.url}}}) {{/if}}{{/each}}"
+    },
+    "description": "Global branch-creation cadence: Renovate may only open update branches on Saturdays.",
     // See https://crontab.cronhub.io/ for cheatsheet on crontab syntax and translation to natural language.
     "schedule": [
         "* * * * 6"
     ],
+    "lockFileMaintenance": {
+        "enabled": true,
+        "schedule": [
+            "* * * * 6"
+        ]
+    },
     // See https://docs.renovatebot.com/modules/manager/regex/ to learn how this works.
     "customManagers": [
         {
@@ -26,6 +45,93 @@
             "depNameTemplate": "scylladb/scylla",
             "datasourceTemplate": "docker",
             "versioningTemplate": "semver" // Prevents updates to tags other than full versions.
+        }
+    ],
+    "packageRules": [
+        {
+            "description": "Keep breaking updates out of the weekly group. A 0.x minor update, such as 0.29 to 0.30, is breaking but has the type minor.",
+            "matchIsBreaking": true,
+            "groupName": null,
+            "groupSlug": null
+        },
+        {
+            "description": "Change Cargo.toml and package.json only when a new version is out of range. Lock file maintenance does the in-range updates.",
+            "matchManagers": [
+                "cargo",
+                "npm"
+            ],
+            "rangeStrategy": "replace"
+        },
+        {
+            "description": "CI uses Node.js 20, the oldest supported version, and Java 8 for Cassandra. Do not bump them to the newest release.",
+            "matchDatasources": [
+                "node-version",
+                "java-version"
+            ],
+            "enabled": false
+        },
+        {
+            "description": "Update the Rust Driver crates manually. We use them from crates.io or from git, and a new release often needs code changes.",
+            "matchManagers": [
+                "cargo"
+            ],
+            // For a git dependency, the package name is the repository URL.
+            "matchPackageNames": [
+                "/^scylla(-.+)?$/",
+                "/^https://github\\.com/scylladb/scylla-rust-driver(\\.git)?$/"
+            ],
+            "enabled": false
+        },
+        {
+            "description": "Update Cassandra manually. Renovate can change only the docker-compose image, not the CCM version in .github/common/integration/action.yml. Cassandra 5 also needs Java 11 or later.",
+            "matchDepNames": [
+                "cassandra"
+            ],
+            "enabled": false
+        },
+        {
+            "description": "A new ScyllaDB version can break the tests. Keep it in its own PR, out of the weekly group.",
+            "matchDepNames": [
+                "scylladb/scylla"
+            ],
+            "groupName": null,
+            "groupSlug": null
+        },
+        {
+            "description": "The napi crates and @napi-rs/cli release together. Update them in one PR.",
+            "groupName": "napi-rs",
+            "matchPackageNames": [
+                "napi",
+                "napi-derive",
+                "napi-build",
+                "@napi-rs/cli"
+            ]
+        },
+        {
+            "description": "eslint and @eslint/js release together. Update them in one PR.",
+            "groupName": "eslint",
+            "matchPackageNames": [
+                "eslint",
+                "@eslint/js"
+            ]
+        },
+        {
+            "matchManagers": [
+                "github-actions"
+            ],
+            "pinDigests": true,
+            "minimumReleaseAge": "90 days"
+        },
+        {
+            "description": "Skip wait period for scylladb actions. This is generally a no-op, because minimumReleaseAge doesn't work for pure hashes on branches - it needs releases. Keeping it here in case this changes in the future.",
+            "matchManagers": [
+                "github-actions"
+            ],
+            "matchPackageNames": [
+                "/^scylladb-actions\\//",
+                "/^scylladb\\//"
+            ],
+            "minimumReleaseAge": null
         }
     ]
 }
