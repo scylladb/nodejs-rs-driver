@@ -53,6 +53,13 @@ export interface ModelTables {
     isView: boolean;
   }
 
+/**
+ * Represents an object mapper for Apache Cassandra and DataStax Enterprise.
+ *
+ * **The mapper is not supported yet.** Many of its methods fail, and some can give wrong results.
+ * Creating a `Mapper` emits a process warning with the code `NODEJS_RS_DRIVER_MAPPER_UNSUPPORTED`.
+ * See https://github.com/scylladb/nodejs-rs-driver/issues/262 for the known problems.
+ */
 export class Mapper {
     constructor(client: Client, options?: MappingOptions);
 
