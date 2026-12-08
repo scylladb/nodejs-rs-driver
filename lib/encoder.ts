@@ -15,7 +15,7 @@ import token = require("./token");
 // @ts-ignore
 import { DateRange } from "./datastax/search";
 import Vector = require("./types/vector");
-import { throwNotSupported } from "./new-utils";
+import { ensure64SignedInteger, throwNotSupported } from "./new-utils";
 import { FrameReader } from "./reader";
 import { ColumnInfo, UdtInfo } from "./types/cql-utils";
 import type { ExecutionOptions } from "./execution-options";
@@ -169,6 +169,20 @@ const customDecoders: { [typeName: string]: (bytes: Buffer) => any } = {
 const customEncoders: { [typeName: string]: ValueEncoder } = {
     [customTypeNames.duration]: encodeDuration,
 };
+
+/**
+ * Throws a TypeError if a number is not in the range of a signed 64-bit integer.
+ * It also rejects NaN and the infinities.
+ * The check has no BigInt conversion, because a number can have a fraction.
+ */
+function ensureInt64Number(value: number): void {
+    // 2 ** 63 is the first double above the range.
+    if (!(value >= -(2 ** 63) && value < 2 ** 63)) {
+        throw new TypeError(
+            `Value was expected to be 64bit integer, but it's out of range (${value})`,
+        );
+    }
+}
 
 /**
  * Gets the type from type information given as a hint:
@@ -909,8 +923,17 @@ class EncoderMembers {
         value: any,
     ): number {
         if (typeof value === "number") {
+            // Long.fromNumber saturates, and gives 0 for NaN.
+            ensureInt64Number(value);
             value = Long.fromNumber(value);
         } else if (typeof value === "string") {
+            // Long.fromString wraps a value out of the range.
+            // Other strings keep the behavior of Long.fromString.
+            // A string of 18 characters or fewer has at most 18 digits, so it
+            // is always in range. Only a longer string pays for the check.
+            if (value.length > 18 && /^-?\d+$/.test(value)) {
+                ensure64SignedInteger(BigInt(value), "Value");
+            }
             value = Long.fromString(value);
         }
 
@@ -918,6 +941,13 @@ class EncoderMembers {
             throw new TypeError(
                 "Not a valid bigint, expected Long/Number/String/Buffer, obtained " +
                     util.inspect(value),
+            );
+        }
+
+        // An unsigned Long with the high bit set is above the signed maximum.
+        if (value.unsigned && value.high < 0) {
+            throw new TypeError(
+                `Value was expected to be 64bit integer, but it's larger than allowed (${value} > ${Long.MAX_VALUE})`,
             );
         }
 
@@ -946,6 +976,8 @@ class EncoderMembers {
                 "Not a valid BigInt value, obtained " + util.inspect(value),
             );
         }
+
+        ensure64SignedInteger(value, "Value");
 
         out.ensure(start, 8);
         out.buffer.writeUInt32BE(Number(value >> bigIntThirtyTwo) >>> 0, start);

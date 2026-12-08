@@ -188,8 +188,6 @@ const cases = [
     ["bigint Long BigInt", "default", bigint, () => 5n],
     ["bigint Long object", "default", bigint, () => ({})],
     ["counter Long", "default", t(dataTypes.counter), () => Long.fromNumber(5)],
-    // TODO: a number or a decimal string out of the 64-bit range saturates or
-    // wraps, and NaN gives 0. Reject them.
     ["bigint Long number 2^63", "default", bigint, () => 2 ** 63],
     ["bigint Long number 2^64", "default", bigint, () => 2 ** 64],
     [
@@ -263,8 +261,6 @@ const cases = [
         () => 2n ** 63n - 1n,
     ],
     ["counter BigInt min", "bigint", t(dataTypes.counter), () => -(2n ** 63n)],
-    // TODO: the value keeps only its low 64 bits, so 2^64 + 5 becomes 5.
-    // Reject a value out of range.
     ["bigint BigInt too large", "bigint", bigint, () => 2n ** 64n + 5n],
     ["bigint BigInt string", "bigint", bigint, () => "7"],
     // TODO: a SyntaxError. Throw a TypeError.
@@ -275,7 +271,6 @@ const cases = [
     // TODO: BigInt mode rejects a Long. Decide if it accepts one.
     ["bigint BigInt Long", "bigint", bigint, () => Long.ONE],
     ["counter BigInt", "bigint", t(dataTypes.counter), () => 5n],
-    // TODO: a BigInt below the minimum keeps its low 64 bits. Reject it.
     ["bigint BigInt 2^63", "bigint", bigint, () => 2n ** 63n],
     ["bigint BigInt below min", "bigint", bigint, () => -(2n ** 63n) - 1n],
     ["counter BigInt 2^63", "bigint", t(dataTypes.counter), () => 2n ** 63n],
@@ -308,7 +303,6 @@ const cases = [
     ["timestamp BigInt mode max", "bigint", timestamp, () => 2n ** 63n - 1n],
     ["timestamp BigInt mode min", "bigint", timestamp, () => -(2n ** 63n)],
     ["timestamp number", "default", timestamp, () => 1234],
-    // TODO: a number out of the 64-bit range saturates, and NaN gives 0. Reject them.
     ["timestamp number 2^64", "default", timestamp, () => 2 ** 64],
     ["timestamp number NaN", "default", timestamp, () => NaN],
     ["timestamp number Infinity", "default", timestamp, () => Infinity],
