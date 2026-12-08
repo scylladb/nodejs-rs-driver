@@ -6,6 +6,8 @@ const clientOptions = require("../../lib/client-options");
 const ExecutionProfile =
     require("../../lib/execution-profile").ExecutionProfile;
 const ProfileManager = require("../../lib/execution-profile").ProfileManager;
+const DefaultExecutionOptions =
+    require("../../lib/execution-options").DefaultExecutionOptions;
 const types = require("../../lib/types");
 
 describe("ExecutionProfile", function () {
@@ -98,5 +100,70 @@ describe("ProfileManager", function () {
             assert.ok(profile);
             assert.strictEqual(profile, metricsProfile);
         });
+    });
+});
+
+describe("Fallback of a named ExecutionProfile", function () {
+    // A named profile does not inherit from the default profile, except for loadBalancing.
+    // This is the same as in cassandra-driver.
+    function createClient() {
+        const options = clientOptions.defaultOptions();
+        options.queryOptions.consistency = types.consistencies.localOne;
+        options.queryOptions.serialConsistency = types.consistencies.serial;
+        options.requestTimeout = 7000;
+        const defaultProfile = new ExecutionProfile("default", {
+            consistency: types.consistencies.quorum,
+            serialConsistency: types.consistencies.localSerial,
+            requestTimeout: 1111,
+            retry: {},
+            loadBalancing: {},
+        });
+        const named = new ExecutionProfile("named");
+        options.profiles = [defaultProfile, named];
+        return {
+            options,
+            defaultProfile,
+            profileManager: new ProfileManager(options),
+        };
+    }
+
+    function execOptions(client, name) {
+        return DefaultExecutionOptions.create(
+            { executionProfile: name },
+            client,
+        );
+    }
+
+    it("uses the default profile when no profile is selected", function () {
+        const client = createClient();
+        const eo = execOptions(client, undefined);
+        assert.strictEqual(eo.getConsistency(), types.consistencies.quorum);
+        assert.strictEqual(
+            eo.getSerialConsistency(),
+            types.consistencies.localSerial,
+        );
+        assert.strictEqual(eo.getRequestTimeout(), 1111);
+        assert.strictEqual(eo.getRetryPolicy(), client.defaultProfile.retry);
+    });
+
+    it("falls back to the client options, not to the default profile", function () {
+        const client = createClient();
+        const eo = execOptions(client, "named");
+        assert.strictEqual(eo.getConsistency(), types.consistencies.localOne);
+        assert.strictEqual(
+            eo.getSerialConsistency(),
+            types.consistencies.serial,
+        );
+        assert.strictEqual(eo.getRequestTimeout(), 7000);
+        assert.strictEqual(eo.getRetryPolicy(), client.options.policies.retry);
+    });
+
+    it("inherits only loadBalancing from the default profile", function () {
+        const client = createClient();
+        const eo = execOptions(client, "named");
+        assert.strictEqual(
+            eo.getLoadBalancingPolicy(),
+            client.defaultProfile.loadBalancing,
+        );
     });
 });
