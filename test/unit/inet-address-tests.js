@@ -189,6 +189,37 @@ describe("InetAddress", function () {
                 InetAddress.fromString(" ::a:11");
             }, TypeError);
         });
+        it("should accept malformed IPv6 strings (current behavior)", function () {
+            // BUG (#676): the strings below are not valid IPv6 addresses, but they are accepted.
+            // The result of a short address contains uninitialized bytes, so only its length is checked.
+            ["1:2:3", "1:2:3:4"].forEach(function (address) {
+                assert.strictEqual(InetAddress.fromString(address).length, 16);
+            });
+            [
+                ["1::2::3", "00010000000000000000000200000003"],
+                ["1:::2", "00010000000000000000000000000002"],
+                ["1:2:3:4:5:6:7:8::", "00010002000300040005000600070008"],
+                [":1:2:3:4:5:6:7", "00000001000200030004000500060007"],
+                ["1:2:3:4:5:6:7:", "00010002000300040005000600070000"],
+                ["::ffff:1.2.3", "000000000000000000000000ffff0001"],
+                ["::ffff:256.1.1.1", "000000000000000000000000ffff0256"],
+            ].forEach(function (item) {
+                assert.strictEqual(
+                    InetAddress.fromString(item[0]).toString("hex"),
+                    item[1],
+                );
+            });
+        });
+        it("should throw a RangeError for some malformed IPv6 strings (current behavior)", function () {
+            // BUG (#676): the error is not a TypeError.
+            ["1:2:3:4:5:6:7:8:9", "12345::1", "1:2:3:4:5:6:7:1.2.3.4"].forEach(
+                function (address) {
+                    assert.throws(function () {
+                        InetAddress.fromString(address);
+                    }, RangeError);
+                },
+            );
+        });
     });
     describe("setters", function () {
         it("should throw errors when trying to set a value", function () {
