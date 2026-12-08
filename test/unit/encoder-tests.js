@@ -372,6 +372,30 @@ describe("encoder", function () {
             );
         });
 
+        for (const useUndefinedAsUnset of [false, true]) {
+            it(`should not parse a null or undefined inet value, useUndefinedAsUnset=${useUndefinedAsUnset}`, function () {
+                // The Encoder must not call InetAddress.fromString for these values.
+                const encoder = new Encoder(4, {
+                    encoding: { useUndefinedAsUnset },
+                });
+                const fromString = sinon.spy(types.InetAddress, "fromString");
+                try {
+                    assert.strictEqual(
+                        encoder.encode(null, dataTypes.inet),
+                        null,
+                    );
+                    // undefined is a null cell, or an unset value (undefined) with the option.
+                    assert.strictEqual(
+                        encoder.encode(undefined, dataTypes.inet),
+                        useUndefinedAsUnset ? undefined : null,
+                    );
+                    sinon.assert.notCalled(fromString);
+                } finally {
+                    fromString.restore();
+                }
+            });
+        }
+
         it("should decode uuids into Uuid", function () {
             const uuid = types.Uuid.random();
             const decoded = typeEncoder.decode(uuid.getBuffer(), {

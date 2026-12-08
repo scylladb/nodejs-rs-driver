@@ -233,6 +233,15 @@ describe("InetAddress", function () {
                 );
             });
         });
+        it("should return 0.0.0.0 for an empty value (current behavior)", function () {
+            // BUG (#676): a missing value is turned into an address.
+            ["", null, undefined].forEach(function (value) {
+                assert.strictEqual(
+                    InetAddress.fromString(value).toString(),
+                    "0.0.0.0",
+                );
+            });
+        });
     });
     describe("setters", function () {
         it("should throw errors when trying to set a value", function () {
