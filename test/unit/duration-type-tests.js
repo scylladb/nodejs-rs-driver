@@ -179,6 +179,29 @@ describe("Duration", function () {
             });
         });
     });
+    describe("fromString() with malformed standard format", function () {
+        // BUG (issue 673): characters that are not part of a unit are skipped,
+        // so the result is a wrong duration instead of an error.
+        [
+            ["1h xyz 30m", "1h30m"],
+            ["1h,30m", "1h30m"],
+            ["1h30", "1h"],
+            ["1hfoo", "1h"],
+            ["1.5h", "5h"],
+            ["abc", ""],
+            ["", ""],
+            ["-", ""],
+            ["5", ""],
+            ["10 days", ""],
+        ].forEach(function ([input, wrongResult]) {
+            it(`returns a wrong duration for ${JSON.stringify(input)}`, function () {
+                assert.strictEqual(
+                    Duration.fromString(input).toString(),
+                    wrongResult,
+                );
+            });
+        });
+    });
     describe("#toString()", function () {
         it("should return the standard representation", function () {
             values.forEach(function (item) {
