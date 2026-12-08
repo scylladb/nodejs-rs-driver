@@ -73,12 +73,10 @@ class InetAddress {
      * an embedded IPv4 address.
      *
      * @param value
-     * @throws {TypeError} - If the input string is not a valid IPv4 or IPv6 address.
+     * @throws {TypeError} - If the input is not a string with a valid IPv4 or IPv6 address.
+     * This includes an empty string, `null` and `undefined`.
      */
     static fromString(value: string): InetAddress {
-        if (!value) {
-            return new InetAddress(utils.allocBufferFromArray([0, 0, 0, 0]));
-        }
         // IPv4 pattern from https://stackoverflow.com/questions/5284147/validating-ipv4-addresses-with-regexp
         const ipv4Pattern = /^((25[0-5]|(2[0-4]|1\d|[1-9]|)\d)\.?\b){4}$/;
         const ipv6Pattern = /^[\da-f:.]+$/i;
