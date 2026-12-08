@@ -6,6 +6,17 @@ const ModelMapper = require("../../../lib/mapping/model-mapper");
 const ResultSet = types.ResultSet;
 const dataTypes = types.dataTypes;
 const Mapper = require("../../../lib/mapping/mapper");
+const { WARNING_CODE } = require("../../../lib/mapping/unsupported-warning");
+
+// Each test process creates mappers, and the mapper warns once that it is unsupported.
+// This filter keeps the test output clean. It drops only that warning.
+const emitWarning = process.emitWarning;
+process.emitWarning = function (warning, options, ...rest) {
+    if (options && options.code === WARNING_CODE) {
+        return;
+    }
+    return emitWarning.call(this, warning, options, ...rest);
+};
 
 const mapperHelper = (module.exports = {
     /**
