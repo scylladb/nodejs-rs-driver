@@ -29,12 +29,11 @@ describe("Tuple", function () {
                 "(" + id.toString() + "," + decimal.toString() + ",0)",
             );
         });
-        it("documents that a null or undefined element throws", function () {
-            // BUG (#679): x.toString() throws for a null or undefined element.
-            assert.throws(() => new Tuple(null, "x").toString(), TypeError);
-            assert.throws(
-                () => new Tuple(undefined, "x").toString(),
-                TypeError,
+        it("should write a null or undefined element as a string", function () {
+            assert.strictEqual(new Tuple(null, "x").toString(), "(null,x)");
+            assert.strictEqual(
+                new Tuple(undefined, "x").toString(),
+                "(undefined,x)",
             );
         });
     });
@@ -97,21 +96,19 @@ describe("Tuple", function () {
                 { code: types.dataTypes.text },
             ],
         };
-        it("documents that a null element throws", () => {
+        it("should write a null element as null", () => {
             // A null component has length -1.
             const bytes = Buffer.from("ffffffff0000000178", "hex");
             const tuple = encoder.decode(bytes, typeInfo);
             assert.deepStrictEqual(tuple.elements, [null, "x"]);
-            // BUG (#679): x.toString() throws for a null element.
-            assert.throws(() => tuple.toString(), TypeError);
+            assert.strictEqual(tuple.toString(), "(null,x)");
         });
-        it("documents that a missing element throws", () => {
+        it("should write a missing element as undefined", () => {
             // The bytes end after the first component, so the second is missing.
             const bytes = Buffer.from("0000000400000005", "hex");
             const tuple = encoder.decode(bytes, typeInfo);
             assert.deepStrictEqual(tuple.elements, [5, undefined]);
-            // BUG (#679): x.toString() throws for an undefined element.
-            assert.throws(() => tuple.toString(), TypeError);
+            assert.strictEqual(tuple.toString(), "(5,undefined)");
         });
     });
 });

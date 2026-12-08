@@ -69,10 +69,11 @@ class Tuple {
      * Returns a string representation of the sequence, surrounded by parenthesis, ie: (1, 2).
      *
      * The returned value attempts to be a unique string representation of its values.
+     * A null element is written as `null`, and an undefined element as `undefined`.
      */
     toString(): string {
         return `(${this.elements.reduce((prev: string, x: any, i: number) => {
-            return prev + (i > 0 ? "," : "") + x.toString();
+            return prev + (i > 0 ? "," : "") + String(x);
         }, "")})`;
     }
 
