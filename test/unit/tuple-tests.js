@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("assert");
 const types = require("../../lib/types");
+const Encoder = require("../../lib/encoder");
 
 describe("Tuple", function () {
     const Tuple = types.Tuple;
@@ -26,6 +27,14 @@ describe("Tuple", function () {
             assert.strictEqual(
                 t.toString(),
                 "(" + id.toString() + "," + decimal.toString() + ",0)",
+            );
+        });
+        it("documents that a null or undefined element throws", function () {
+            // BUG (#679): x.toString() throws for a null or undefined element.
+            assert.throws(() => new Tuple(null, "x").toString(), TypeError);
+            assert.throws(
+                () => new Tuple(undefined, "x").toString(),
+                TypeError,
             );
         });
     });
@@ -76,6 +85,33 @@ describe("Tuple", function () {
                 // The elements should be the same
                 assert.deepStrictEqual(tuple.elements, items);
             });
+        });
+    });
+
+    describe("decoded tuple #toString()", () => {
+        const encoder = new Encoder(4, {});
+        const typeInfo = {
+            code: types.dataTypes.tuple,
+            info: [
+                { code: types.dataTypes.int },
+                { code: types.dataTypes.text },
+            ],
+        };
+        it("documents that a null element throws", () => {
+            // A null component has length -1.
+            const bytes = Buffer.from("ffffffff0000000178", "hex");
+            const tuple = encoder.decode(bytes, typeInfo);
+            assert.deepStrictEqual(tuple.elements, [null, "x"]);
+            // BUG (#679): x.toString() throws for a null element.
+            assert.throws(() => tuple.toString(), TypeError);
+        });
+        it("documents that a missing element throws", () => {
+            // The bytes end after the first component, so the second is missing.
+            const bytes = Buffer.from("0000000400000005", "hex");
+            const tuple = encoder.decode(bytes, typeInfo);
+            assert.deepStrictEqual(tuple.elements, [5, undefined]);
+            // BUG (#679): x.toString() throws for an undefined element.
+            assert.throws(() => tuple.toString(), TypeError);
         });
     });
 });
