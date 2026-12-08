@@ -180,24 +180,28 @@ describe("Duration", function () {
         });
     });
     describe("fromString() with malformed standard format", function () {
-        // BUG (issue 673): characters that are not part of a unit are skipped,
-        // so the result is a wrong duration instead of an error.
         [
-            ["1h xyz 30m", "1h30m"],
-            ["1h,30m", "1h30m"],
-            ["1h30", "1h"],
-            ["1hfoo", "1h"],
-            ["1.5h", "5h"],
-            ["abc", ""],
-            ["", ""],
-            ["-", ""],
-            ["5", ""],
-            ["10 days", ""],
-        ].forEach(function ([input, wrongResult]) {
-            it(`returns a wrong duration for ${JSON.stringify(input)}`, function () {
-                assert.strictEqual(
-                    Duration.fromString(input).toString(),
-                    wrongResult,
+            "1h xyz 30m",
+            "1h,30m",
+            "1h30",
+            "1hfoo",
+            "1.5h",
+            "abc",
+            "",
+            "-",
+            "5",
+            "10 days",
+        ].forEach(function (input) {
+            it(`throws for ${JSON.stringify(input)}`, function () {
+                const source = input.startsWith("-")
+                    ? input.substring(1)
+                    : input;
+                assert.throws(
+                    () => Duration.fromString(input),
+                    (err) =>
+                        err instanceof TypeError &&
+                        err.message ===
+                            `Unable to convert '${source}' to a duration`,
                 );
             });
         });
