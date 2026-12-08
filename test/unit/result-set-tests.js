@@ -5,6 +5,7 @@ const utils = require("../../lib/utils");
 const types = require("../../lib/types");
 const helper = require("../test-helper");
 const resultsWrapper = require("../../lib/types/results-wrapper");
+const errors = require("../../lib/errors");
 const { ResultSet } = types;
 
 describe("ResultSet", function () {
@@ -107,22 +108,21 @@ describe("ResultSet", function () {
                 return rs;
             }
 
-            it("should stop at an empty first page that has a paging state", async () => {
+            it("should continue after an empty first page that has a paging state", async () => {
                 const fetched = [];
                 const rs = createResultSet(
                     { rows: [], next: "p1" },
                     { p1: { rows: [1, 2], next: null } },
                     fetched,
                 );
-                // BUG (issue 680): rows of the next page are lost.
                 assert.deepStrictEqual(
                     await helper.asyncIteratorToArray(rs),
-                    [],
+                    [1, 2],
                 );
-                assert.deepStrictEqual(fetched, []);
+                assert.deepStrictEqual(fetched, ["p1"]);
             });
 
-            it("should stop at an empty middle page that has a paging state", async () => {
+            it("should continue after an empty middle page that has a paging state", async () => {
                 const rs = createResultSet(
                     { rows: [0], next: "p1" },
                     {
@@ -130,14 +130,13 @@ describe("ResultSet", function () {
                         p2: { rows: [1, 2], next: null },
                     },
                 );
-                // BUG (issue 680): rows of the last page are lost.
                 assert.deepStrictEqual(
                     await helper.asyncIteratorToArray(rs),
-                    [0],
+                    [0, 1, 2],
                 );
             });
 
-            it("should stop at the first of several empty pages", async () => {
+            it("should continue after several empty pages", async () => {
                 const rs = createResultSet(
                     { rows: [0], next: "p1" },
                     {
@@ -146,10 +145,9 @@ describe("ResultSet", function () {
                         p3: { rows: [1], next: null },
                     },
                 );
-                // BUG (issue 680): rows of the last page are lost.
                 assert.deepStrictEqual(
                     await helper.asyncIteratorToArray(rs),
-                    [0],
+                    [0, 1],
                 );
             });
 
@@ -167,15 +165,15 @@ describe("ResultSet", function () {
                 );
             });
 
-            it("should end without an error when rawNextPageAsync is not set on an empty first page", async () => {
+            it("should reject when rawNextPageAsync is not set on an empty first page", async () => {
                 const rs = new ResultSet({
                     rows: [],
                     meta: { pageState: Buffer.from("p1") },
                 });
-                // BUG (issue 680): the iterator ignores the paging state.
-                assert.deepStrictEqual(
-                    await helper.asyncIteratorToArray(rs),
-                    [],
+                await helper.assertThrowsAsync(
+                    helper.asyncIteratorToArray(rs),
+                    errors.DriverInternalError,
+                    "Property rawNextPageAsync",
                 );
             });
 
