@@ -1,9 +1,20 @@
 "use strict";
 
 const assert = require("assert");
-const { Client } = require("../../main");
+const proxyquire = require("proxyquire").noCallThru();
 const { RustSession } = require("../../lib/rust-session");
 const { executeConcurrent } = require("../../lib/concurrent");
+
+class FakeResultSet {
+    constructor(raw) {
+        this.rows = raw.rows;
+        this.rowLength = raw.rows?.length || 0;
+    }
+}
+
+const Client = proxyquire("../../lib/client", {
+    "./types/result-set": FakeResultSet,
+});
 
 describe("executeConcurrent on a client that has not connected", function () {
     const originalCreate = RustSession.create;
@@ -38,21 +49,51 @@ describe("executeConcurrent on a client that has not connected", function () {
     }
 
     async function run(client) {
-        return await executeConcurrent(
-            client,
-            "INSERT INTO ks.t (id) VALUES (?)",
-            [[1], [2]],
-            { raiseOnFirstError: false },
-        );
+        return await executeConcurrent(client, "SELECT * FROM ks.t", [[], []], {
+            raiseOnFirstError: false,
+        });
     }
 
-    it("should report the missing connection as a TypeError", async function () {
+    it("should connect and run the items", async function () {
+        failConnect = false;
         const client = newClient();
         const result = await run(client);
-        assert.strictEqual(creates, 0);
+        assert.strictEqual(creates, 1);
         assert.deepStrictEqual(
-            result.errors.map((e) => e.constructor),
-            [TypeError, TypeError],
+            result.errors.map((e) => e.message),
+            [],
+        );
+        assert.strictEqual(result.totalExecuted, 2);
+    });
+
+    it("should report the connect error for each item", async function () {
+        const client = newClient();
+        const result = await run(client);
+        assert.strictEqual(creates, 1);
+        assert.deepStrictEqual(
+            result.errors.map((e) => e.message),
+            ["connect failed", "connect failed"],
+        );
+    });
+
+    it("should reject with the connect error when raiseOnFirstError is true", async function () {
+        const client = newClient();
+        await assert.rejects(
+            executeConcurrent(client, "SELECT * FROM ks.t", [[], []]),
+            /connect failed/,
+        );
+    });
+
+    it("should connect again on the next call after a failed connect", async function () {
+        const client = newClient();
+        await run(client);
+        assert.strictEqual(creates, 1);
+        failConnect = false;
+        const result = await run(client);
+        assert.strictEqual(creates, 2);
+        assert.deepStrictEqual(
+            result.errors.map((e) => e.message),
+            [],
         );
     });
 });
