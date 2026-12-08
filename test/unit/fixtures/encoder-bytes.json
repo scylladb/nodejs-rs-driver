@@ -132,28 +132,108 @@
         ]
     },
     "counter Long": { "hex": "0000000000000005" },
-    "bigint Long number 2^63": { "hex": "7fffffffffffffff" },
-    "bigint Long number 2^64": { "hex": "7fffffffffffffff" },
-    "bigint Long number below min": { "hex": "8000000000000000" },
-    "bigint Long number NaN": { "hex": "0000000000000000" },
-    "bigint Long unsigned 2^63": { "hex": "8000000000000000" },
-    "bigint Long unsigned max": { "hex": "ffffffffffffffff" },
-    "timestamp Long unsigned 2^63": { "hex": "8000000000000000" },
-    "bigint Long number Infinity": { "hex": "7fffffffffffffff" },
-    "bigint Long number -Infinity": { "hex": "8000000000000000" },
-    "bigint Long string too large": { "hex": "8000000000000000" },
-    "bigint Long string below min": { "hex": "7fffffffffffffff" },
-    "counter Long number 2^64": { "hex": "7fffffffffffffff" },
-    "counter Long number NaN": { "hex": "0000000000000000" },
-    "counter Long number 2^63": { "hex": "7fffffffffffffff" },
-    "counter Long number below min": { "hex": "8000000000000000" },
+    "bigint Long number 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (9223372036854776000)"
+        ]
+    },
+    "bigint Long number 2^64": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (18446744073709552000)"
+        ]
+    },
+    "bigint Long number below min": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (-9223372036854778000)"
+        ]
+    },
+    "bigint Long number NaN": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (NaN)"
+        ]
+    },
+    "bigint Long unsigned 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (9223372036854775808 > 9223372036854775807)"
+        ]
+    },
+    "bigint Long unsigned max": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (18446744073709551615 > 9223372036854775807)"
+        ]
+    },
+    "timestamp Long unsigned 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (9223372036854775808 > 9223372036854775807)"
+        ]
+    },
+    "bigint Long number Infinity": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (Infinity)"
+        ]
+    },
+    "bigint Long number -Infinity": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (-Infinity)"
+        ]
+    },
+    "bigint Long string too large": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (9223372036854775808 > 9223372036854775807)"
+        ]
+    },
+    "bigint Long string below min": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's smaller than allowed (-9223372036854775809 < -9223372036854775808)"
+        ]
+    },
+    "counter Long number 2^64": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (18446744073709552000)"
+        ]
+    },
+    "counter Long number NaN": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (NaN)"
+        ]
+    },
+    "counter Long number 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (9223372036854776000)"
+        ]
+    },
+    "counter Long number below min": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (-9223372036854778000)"
+        ]
+    },
     "bigint BigInt 0": { "hex": "0000000000000000" },
     "bigint BigInt -1": { "hex": "ffffffffffffffff" },
     "bigint BigInt max": { "hex": "7fffffffffffffff" },
     "bigint BigInt min": { "hex": "8000000000000000" },
     "counter BigInt max": { "hex": "7fffffffffffffff" },
     "counter BigInt min": { "hex": "8000000000000000" },
-    "bigint BigInt too large": { "hex": "0000000000000005" },
+    "bigint BigInt too large": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (18446744073709551621 > 9223372036854775807)"
+        ]
+    },
     "bigint BigInt string": { "hex": "0000000000000007" },
     "bigint BigInt bad string": {
         "error": ["SyntaxError", "Cannot convert abc to a BigInt"]
@@ -168,12 +248,42 @@
         ]
     },
     "counter BigInt": { "hex": "0000000000000005" },
-    "bigint BigInt 2^63": { "hex": "8000000000000000" },
-    "bigint BigInt below min": { "hex": "7fffffffffffffff" },
-    "counter BigInt 2^63": { "hex": "8000000000000000" },
-    "counter BigInt below min": { "hex": "7fffffffffffffff" },
-    "counter BigInt too large": { "hex": "0000000000000005" },
-    "timestamp BigInt mode too large": { "hex": "0000000000000005" },
+    "bigint BigInt 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (9223372036854775808 > 9223372036854775807)"
+        ]
+    },
+    "bigint BigInt below min": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's smaller than allowed (-9223372036854775809 < -9223372036854775808)"
+        ]
+    },
+    "counter BigInt 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (9223372036854775808 > 9223372036854775807)"
+        ]
+    },
+    "counter BigInt below min": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's smaller than allowed (-9223372036854775809 < -9223372036854775808)"
+        ]
+    },
+    "counter BigInt too large": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (18446744073709551621 > 9223372036854775807)"
+        ]
+    },
+    "timestamp BigInt mode too large": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (18446744073709551621 > 9223372036854775807)"
+        ]
+    },
     "timestamp epoch": { "hex": "0000000000000000" },
     "timestamp -1": { "hex": "ffffffffffffffff" },
     "timestamp recent": { "hex": "0000018bcfe5687b" },
@@ -183,13 +293,48 @@
     "timestamp BigInt mode max": { "hex": "7fffffffffffffff" },
     "timestamp BigInt mode min": { "hex": "8000000000000000" },
     "timestamp number": { "hex": "00000000000004d2" },
-    "timestamp number 2^64": { "hex": "7fffffffffffffff" },
-    "timestamp number NaN": { "hex": "0000000000000000" },
-    "timestamp number Infinity": { "hex": "7fffffffffffffff" },
-    "timestamp number 2^63": { "hex": "7fffffffffffffff" },
-    "timestamp number below min": { "hex": "8000000000000000" },
-    "timestamp BigInt mode 2^63": { "hex": "8000000000000000" },
-    "timestamp BigInt mode below min": { "hex": "7fffffffffffffff" },
+    "timestamp number 2^64": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (18446744073709552000)"
+        ]
+    },
+    "timestamp number NaN": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (NaN)"
+        ]
+    },
+    "timestamp number Infinity": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (Infinity)"
+        ]
+    },
+    "timestamp number 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (9223372036854776000)"
+        ]
+    },
+    "timestamp number below min": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's out of range (-9223372036854778000)"
+        ]
+    },
+    "timestamp BigInt mode 2^63": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's larger than allowed (9223372036854775808 > 9223372036854775807)"
+        ]
+    },
+    "timestamp BigInt mode below min": {
+        "error": [
+            "TypeError",
+            "Value was expected to be 64bit integer, but it's smaller than allowed (-9223372036854775809 < -9223372036854775808)"
+        ]
+    },
     "timestamp string": { "hex": "0000016f5e66e800" },
     "timestamp Long": { "hex": "0000000000000063" },
     "timestamp invalid Date": {
