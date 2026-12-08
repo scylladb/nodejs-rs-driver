@@ -188,6 +188,68 @@ const cases = [
     ["bigint Long BigInt", "default", bigint, () => 5n],
     ["bigint Long object", "default", bigint, () => ({})],
     ["counter Long", "default", t(dataTypes.counter), () => Long.fromNumber(5)],
+    // TODO: a number or a decimal string out of the 64-bit range saturates or
+    // wraps, and NaN gives 0. Reject them.
+    ["bigint Long number 2^63", "default", bigint, () => 2 ** 63],
+    ["bigint Long number 2^64", "default", bigint, () => 2 ** 64],
+    [
+        "bigint Long number below min",
+        "default",
+        bigint,
+        () => -(2 ** 63) - 2048,
+    ],
+    ["bigint Long number NaN", "default", bigint, () => NaN],
+    [
+        "bigint Long unsigned 2^63",
+        "default",
+        bigint,
+        () => Long.fromString("9223372036854775808", true),
+    ],
+    [
+        "bigint Long unsigned max",
+        "default",
+        bigint,
+        () => Long.MAX_UNSIGNED_VALUE,
+    ],
+    [
+        "timestamp Long unsigned 2^63",
+        "default",
+        timestamp,
+        () => Long.fromString("9223372036854775808", true),
+    ],
+    ["bigint Long number Infinity", "default", bigint, () => Infinity],
+    ["bigint Long number -Infinity", "default", bigint, () => -Infinity],
+    [
+        "bigint Long string too large",
+        "default",
+        bigint,
+        () => "9223372036854775808",
+    ],
+    [
+        "bigint Long string below min",
+        "default",
+        bigint,
+        () => "-9223372036854775809",
+    ],
+    [
+        "counter Long number 2^64",
+        "default",
+        t(dataTypes.counter),
+        () => 2 ** 64,
+    ],
+    ["counter Long number NaN", "default", t(dataTypes.counter), () => NaN],
+    [
+        "counter Long number 2^63",
+        "default",
+        t(dataTypes.counter),
+        () => 2 ** 63,
+    ],
+    [
+        "counter Long number below min",
+        "default",
+        t(dataTypes.counter),
+        () => -(2 ** 63) - 2048,
+    ],
 
     // bigint and counter, with BigInt
     ["bigint BigInt 0", "bigint", bigint, () => 0n],
@@ -213,6 +275,28 @@ const cases = [
     // TODO: BigInt mode rejects a Long. Decide if it accepts one.
     ["bigint BigInt Long", "bigint", bigint, () => Long.ONE],
     ["counter BigInt", "bigint", t(dataTypes.counter), () => 5n],
+    // TODO: a BigInt below the minimum keeps its low 64 bits. Reject it.
+    ["bigint BigInt 2^63", "bigint", bigint, () => 2n ** 63n],
+    ["bigint BigInt below min", "bigint", bigint, () => -(2n ** 63n) - 1n],
+    ["counter BigInt 2^63", "bigint", t(dataTypes.counter), () => 2n ** 63n],
+    [
+        "counter BigInt below min",
+        "bigint",
+        t(dataTypes.counter),
+        () => -(2n ** 63n) - 1n,
+    ],
+    [
+        "counter BigInt too large",
+        "bigint",
+        t(dataTypes.counter),
+        () => 2n ** 64n + 5n,
+    ],
+    [
+        "timestamp BigInt mode too large",
+        "bigint",
+        timestamp,
+        () => 2n ** 64n + 5n,
+    ],
 
     // timestamp
     ["timestamp epoch", "default", timestamp, () => new Date(0)],
@@ -224,6 +308,24 @@ const cases = [
     ["timestamp BigInt mode max", "bigint", timestamp, () => 2n ** 63n - 1n],
     ["timestamp BigInt mode min", "bigint", timestamp, () => -(2n ** 63n)],
     ["timestamp number", "default", timestamp, () => 1234],
+    // TODO: a number out of the 64-bit range saturates, and NaN gives 0. Reject them.
+    ["timestamp number 2^64", "default", timestamp, () => 2 ** 64],
+    ["timestamp number NaN", "default", timestamp, () => NaN],
+    ["timestamp number Infinity", "default", timestamp, () => Infinity],
+    ["timestamp number 2^63", "default", timestamp, () => 2 ** 63],
+    [
+        "timestamp number below min",
+        "default",
+        timestamp,
+        () => -(2 ** 63) - 2048,
+    ],
+    ["timestamp BigInt mode 2^63", "bigint", timestamp, () => 2n ** 63n],
+    [
+        "timestamp BigInt mode below min",
+        "bigint",
+        timestamp,
+        () => -(2n ** 63n) - 1n,
+    ],
     ["timestamp string", "default", timestamp, () => "2020-01-01T00:00:00Z"],
     ["timestamp Long", "default", timestamp, () => Long.fromNumber(99)],
     ["timestamp invalid Date", "default", timestamp, () => new Date(NaN)],
