@@ -34,6 +34,11 @@ async function survivors(attach) {
     return [...Array(CLIENTS).keys()].filter((i) => !collected.has(i));
 }
 
+/** How many of the dropped clients a full gc collected. */
+async function countCollected(attach) {
+    return CLIENTS - (await survivors(attach)).length;
+}
+
 /** Fails with a message that names the survivors, so that a leak is hard to miss. */
 async function assertAllCollected(attach, what) {
     const left = await survivors(attach);
@@ -152,5 +157,29 @@ describe("Client collection", function () {
             await useEverything(client);
             await client.shutdown();
         }, "used, then shutdown()");
+    });
+
+    // The next tests pin the current, wrong result: a user object that reaches the client
+    // and hangs off a cached metadata object keeps the client alive forever.
+
+    it("expose-gc: a listener on client.hosts keeps the client alive", async function () {
+        const collected = await countCollected((client) => {
+            client.hosts.on("add", () => client.keyspace);
+        });
+        assert.strictEqual(collected, 0);
+    });
+
+    it("expose-gc: a listener on a Host keeps the client alive", async function () {
+        const collected = await countCollected((client) => {
+            client.hosts.values()[0].on("up", () => client.keyspace);
+        });
+        assert.strictEqual(collected, 0);
+    });
+
+    it("expose-gc: a property of a Host keeps the client alive", async function () {
+        const collected = await countCollected((client) => {
+            client.hosts.values()[0].cap = () => client.keyspace;
+        });
+        assert.strictEqual(collected, 0);
     });
 });
