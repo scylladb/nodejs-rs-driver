@@ -32,6 +32,17 @@ function makeClient(failOnPage) {
     client.connected = true;
     let fetched = 0;
     let executionOptions;
+    // Progress checkpoint: pageRequested(n) resolves when page n is requested.
+    const waiters = new Map();
+    const requested = (page) => {
+        const resolve = waiters.get(page);
+        waiters.delete(page);
+        if (resolve) resolve();
+    };
+    const pageRequested = (page) =>
+        fetched >= page
+            ? Promise.resolve()
+            : new Promise((resolve) => waiters.set(page, resolve));
 
     const makePage = (page) => ({
         rows: Array.from({ length: ROWS_PER_PAGE }, (_, row) => ({
@@ -43,9 +54,11 @@ function makeClient(failOnPage) {
     client.rustyExecute = async (_query, _params, execOptions) => {
         executionOptions = execOptions;
         fetched = 1;
+        requested(1);
         const first = new FakeResultSet(makePage(1), null, Buffer.from([1]));
         first.rawNextPageAsync = async () => {
             fetched++;
+            requested(fetched);
             if (fetched === failOnPage) {
                 throw new Error("page failed");
             }
@@ -61,6 +74,7 @@ function makeClient(failOnPage) {
     return {
         client,
         fetchedPages: () => fetched,
+        pageRequested,
         executionOptions: () => executionOptions,
     };
 }
@@ -68,13 +82,14 @@ function makeClient(failOnPage) {
 // The stub and the stream use only promises and process.nextTick. All of them run before
 // the next macrotask, so after one setImmediate turn no work is pending: the stream is idle.
 // Use it to prove that something did NOT happen. If a stub gets a timer or I/O, it is not enough.
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const idle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("Client#stream() backpressure", function () {
     // The consumer never reads. A throttled stream asks for one page only.
     for (const [name, options] of [
         ["unset", {}],
         ["false", { autoPage: false }],
+        ["true", { autoPage: true }],
     ]) {
         it(`does not fetch more pages while paused, autoPage ${name}`, async function () {
             const { client, fetchedPages } = makeClient();
@@ -82,7 +97,7 @@ describe("Client#stream() backpressure", function () {
                 prepare: true,
                 ...options,
             });
-            await settle();
+            await idle();
 
             assert.strictEqual(fetchedPages(), 1);
             assert.ok(stream.buffer.length <= ROWS_PER_PAGE);
@@ -95,17 +110,21 @@ describe("Client#stream() backpressure", function () {
         });
     }
 
-    it("fetches every page while paused, autoPage true", async function () {
-        const { client, fetchedPages } = makeClient();
+    it("fetches more pages after the consumer drained the stream, autoPage true", async function () {
+        const { client, fetchedPages, pageRequested } = makeClient();
         const stream = client.stream("SELECT * FROM t", [], {
             prepare: true,
             autoPage: true,
         });
-        await settle();
+        await idle();
+        assert.strictEqual(fetchedPages(), 1);
 
-        // This assertion pins the wrong behavior. A later commit flips it.
-        assert.strictEqual(fetchedPages(), PAGES);
-        assert.ok(stream.buffer.length > ROWS_PER_PAGE * (PAGES - 2));
+        for (let i = 0; i < ROWS_PER_PAGE; i++) {
+            stream.read();
+        }
+        await pageRequested(2);
+        await idle();
+        assert.strictEqual(fetchedPages(), 2);
     });
 
     for (const autoPage of [undefined, false, true]) {
@@ -143,7 +162,7 @@ describe("Client#stream() backpressure", function () {
             stream.on("error", (err) => errors.push(err));
             stream.resume();
             await failed;
-            await settle();
+            await idle();
 
             assert.strictEqual(errors.length, 1);
             assert.match(errors[0].message, /page failed/);
