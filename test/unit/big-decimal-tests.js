@@ -6,7 +6,6 @@ const utils = require("../../lib/utils");
 
 describe("BigDecimal", function () {
     const BigDecimal = types.BigDecimal;
-    const Integer = types.Integer;
     const hexToDecimalValues = [
         ["000000050100", "0.00256"],
         ["0000000304", "0.004"],
@@ -43,13 +42,10 @@ describe("BigDecimal", function () {
         ["34", 10, "0.0000000034"],
     ];
     describe("constructor", function () {
-        it("should allow Number and Integer unscaled values", function () {
+        it("should allow Number and BigInt unscaled values", function () {
             intAndScaleToString.forEach(function (item) {
                 const value1 = new BigDecimal(parseInt(item[0], 10), item[1]);
-                const value2 = new BigDecimal(
-                    Integer.fromString(item[0]),
-                    item[1],
-                );
+                const value2 = new BigDecimal(BigInt(item[0]), item[1]);
                 assert.ok(value1.equals(value2));
             });
         });
@@ -57,10 +53,7 @@ describe("BigDecimal", function () {
     describe("fromString()", function () {
         it("should convert from string in decimal representation", function () {
             intAndScaleToString.forEach(function (item) {
-                const value = new BigDecimal(
-                    Integer.fromString(item[0]),
-                    item[1],
-                );
+                const value = new BigDecimal(BigInt(item[0]), item[1]);
                 assert.ok(
                     value.equals(BigDecimal.fromString(item[2])),
                     "BigDecimals not equal for value " + item[2],
@@ -110,10 +103,7 @@ describe("BigDecimal", function () {
     describe("#toString()", function () {
         it("should convert to string decimal representation", function () {
             intAndScaleToString.forEach(function (item) {
-                const value = new BigDecimal(
-                    Integer.fromString(item[0]),
-                    item[1],
-                );
+                const value = new BigDecimal(BigInt(item[0]), item[1]);
                 assert.strictEqual(value.toString(), item[2]);
             });
         });
@@ -212,29 +202,46 @@ describe("BigDecimal", function () {
             );
         });
     });
-    // These tests pass with the Integer code too. They show that the results
-    // do not change when the unscaled value becomes a bigint.
     describe("large values", function () {
+        // The unscaled value has 129 bytes: 2^1024 or more.
+        const bigBytes = Buffer.concat([Buffer.from([1]), Buffer.alloc(128)]);
         const big = 2n ** 1024n;
-        const integerOf = (n) => Integer.fromString(n.toString());
 
+        it("toString and toJSON return for an unscaled value of 2^1024 or more", function () {
+            const value = BigDecimal.fromBuffer(
+                Buffer.concat([Buffer.from([0, 0, 0, 2]), bigBytes]),
+            );
+            const digits = big.toString();
+            const expected = `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+            assert.strictEqual(value.toString(), expected);
+            assert.strictEqual(JSON.stringify(value), `"${expected}"`);
+            assert.strictEqual(value.toNumber(), Number(expected));
+        });
         it("fromString reads a text of 309 digits or more", function () {
-            // No toString here: it hangs with the Integer code (issue 688).
             const digits = "1" + "0".repeat(400);
             assert.ok(
                 BigDecimal.fromString(digits).equals(
-                    new BigDecimal(Integer.fromString(digits), 0),
+                    new BigDecimal(BigInt(digits), 0),
                 ),
             );
             assert.ok(
                 BigDecimal.fromString("-" + digits + ".5").equals(
-                    new BigDecimal(Integer.fromString("-" + digits + "5"), 1),
+                    new BigDecimal(BigInt("-" + digits + "5"), 1),
                 ),
+            );
+            // toString returns for such a value too (issue 688).
+            assert.strictEqual(
+                BigDecimal.fromString(digits).toString(),
+                digits,
+            );
+            assert.strictEqual(
+                BigDecimal.fromString("-" + digits + ".5").toString(),
+                "-" + digits + ".5",
             );
         });
         it("round-trips through a buffer", function () {
             for (const n of [big, -big, big - 1n, -big - 1n, 0n, -1n]) {
-                const value = new BigDecimal(integerOf(n), 7);
+                const value = new BigDecimal(n, 7);
                 const buffer = BigDecimal.toBuffer(value);
                 assert.strictEqual(buffer.readInt32BE(0), 7);
                 assert.ok(BigDecimal.fromBuffer(buffer).equals(value));
@@ -251,6 +258,49 @@ describe("BigDecimal", function () {
             assert.strictEqual(text(Infinity), "0");
             assert.strictEqual(text(-Infinity), "0");
             assert.strictEqual(text(2 ** 70), (2n ** 70n).toString());
+        });
+    });
+    describe("fromString() with input that is not a decimal", function () {
+        // The text is not a decimal, so fromString throws. BigInt throws a SyntaxError.
+        const inputs = [
+            "1e5",
+            "1.5E+3",
+            "abc",
+            "12abc",
+            "1,000",
+            "1.5.5",
+            "1_0",
+            "1 2",
+            "+",
+            "-",
+        ];
+        for (const text of inputs) {
+            it(`throws a SyntaxError for ${JSON.stringify(text)}`, function () {
+                assert.throws(() => BigDecimal.fromString(text), SyntaxError);
+            });
+        }
+        it("throws a SyntaxError for a number that has an exponent or is not finite", function () {
+            for (const n of [1e21, 1.5e22, -2e25, Infinity, -Infinity]) {
+                assert.throws(() => BigDecimal.fromNumber(n), SyntaxError);
+            }
+        });
+        it("throws a TypeError for an empty unscaled value", function () {
+            for (const text of ["", ".", "  ", " . "]) {
+                assert.throws(() => BigDecimal.fromString(text), TypeError);
+            }
+        });
+        it("still reads valid input", function () {
+            const text = (s) => BigDecimal.fromString(s).toString();
+            assert.strictEqual(text("+12.5"), "12.5");
+            assert.strictEqual(text("-0.001"), "-0.001");
+            assert.strictEqual(text(" 12 "), "12");
+            assert.strictEqual(text("12.50"), "12.50");
+            assert.strictEqual(text("-007.50"), "-7.50");
+            assert.strictEqual(text(".5"), "0.5");
+            assert.strictEqual(text("5."), "5");
+            assert.strictEqual(text("0"), "0");
+            assert.strictEqual(text("0.5"), "0.5");
+            assert.strictEqual(text("00012"), "12");
         });
     });
 });

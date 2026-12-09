@@ -935,8 +935,8 @@ const cases = [
         t(dataTypes.decimal),
         () => 1e-7,
     ],
-    // TODO: 1e21 becomes 1, because toFixed gives exponent notation for
-    // 1e21 and more. Read the exponent.
+    // TODO: toFixed gives exponent notation for 1e21 and more. It was
+    // encoded as 1. Now BigInt throws a SyntaxError. Read the exponent.
     ["decimal number 1e21", "default", t(dataTypes.decimal), () => 1e21],
     // TODO: NaN becomes 0. Reject it.
     ["decimal NaN", "default", t(dataTypes.decimal), () => NaN],
@@ -956,7 +956,7 @@ const cases = [
         "decimal negative scale",
         "default",
         t(dataTypes.decimal),
-        () => new types.BigDecimal(types.Integer.fromNumber(5), -3),
+        () => new types.BigDecimal(5n, -3),
     ],
     // TODO: the spaces are ignored. Decide if they are valid, with one
     // parser for the numeric strings of all types.
@@ -968,7 +968,7 @@ const cases = [
     ],
     // TODO: the message is about null or undefined, not the empty string.
     ["decimal empty string", "default", t(dataTypes.decimal), () => ""],
-    // TODO: a string that is not a number becomes 0. Reject it.
+    // TODO: BigInt throws a SyntaxError. It was encoded as 0. Throw a TypeError.
     ["decimal bad string", "default", t(dataTypes.decimal), () => "abc"],
     // TODO: the message names varint, not decimal.
     ["decimal boolean", "default", t(dataTypes.decimal), () => true],

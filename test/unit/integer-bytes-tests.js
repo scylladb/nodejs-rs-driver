@@ -76,10 +76,7 @@ describe("BigDecimal.toBuffer", function () {
         const next = randomUint32(655);
         for (const n of testValues()) {
             const scale = next() | 0;
-            const value = new BigDecimal(
-                Integer.fromString(n.toString()),
-                scale,
-            );
+            const value = new BigDecimal(n, scale);
             const expected = Buffer.alloc(4);
             expected.writeInt32BE(scale, 0);
             assert.strictEqual(
