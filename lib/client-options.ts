@@ -1041,6 +1041,11 @@ function validateSocketOptions(
  * @private
  */
 function validateAuthenticationOptions(options: ClientOptions): void {
+    if (options.authProvider && options.credentials) {
+        throw new TypeError(
+            "options.credentials and options.authProvider cannot both be set",
+        );
+    }
     if (!options.authProvider) {
         const credentials = options.credentials;
         if (credentials) {
