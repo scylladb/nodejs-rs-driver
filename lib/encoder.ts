@@ -577,13 +577,18 @@ class EncoderMembers {
      */
     decodeList(bytes: Buffer, columnInfo: ColumnInfo): Array<any> {
         const subtype = columnInfo.info as ColumnInfo;
-        const totalItems = decodeCollectionLength(bytes, 0);
+        const totalItems = decodeCollectionCount(bytes);
         let offset = collectionLengthSize;
         const list = new Array(totalItems);
         for (let i = 0; i < totalItems; i++) {
             // bytes length of the item
             const length = decodeCollectionLength(bytes, offset);
             offset += collectionLengthSize;
+            if (length < 0) {
+                // A negative [bytes] length is null, and no bytes follow (CQL v4 spec, section 3).
+                list[i] = null;
+                continue;
+            }
             // slice it
             list[i] = this.decode(
                 bytes.slice(offset, offset + length),
@@ -614,7 +619,7 @@ class EncoderMembers {
     decodeMap(bytes: Buffer, columnInfo: ColumnInfo): any {
         const subtypes = columnInfo.info as [ColumnInfo, ColumnInfo];
         let map: any;
-        const totalItems = decodeCollectionLength(bytes, 0);
+        const totalItems = decodeCollectionCount(bytes);
         let offset = collectionLengthSize;
         const readValues = (
             callback: (key: any, value: any) => void,
@@ -623,6 +628,9 @@ class EncoderMembers {
             for (let i = 0; i < totalItems; i++) {
                 const keyLength = decodeCollectionLength(bytes, offset);
                 offset += collectionLengthSize;
+                if (keyLength < 0) {
+                    throw new TypeError("A map key cannot be null");
+                }
                 const key = this.decode(
                     bytes.slice(offset, offset + keyLength),
                     subtypes[0],
@@ -2237,7 +2245,7 @@ class Encoder extends EncoderMembers {
      * at `offset` in `out`.
      * In the protocol, a field or an item is a `[bytes]`,
      * not a `[value]` as in {@link encodeInto}.
-     * A `[bytes]` has no length for unset: each negative length is null.
+     * A `[bytes]` has no length for unset: each negative length is null (CQL v4 spec, section 3).
      * Thus, an unset field or item is written as null, with length -1.
      * For example, with `useUndefinedAsUnset`, a missing field of a UDT is unset.
      * @returns The offset after the cell.
@@ -2738,6 +2746,22 @@ function handleBufferRef(buffer: Buffer): Buffer {
  */
 function decodeCollectionLength(bytes: Buffer, offset: number): number {
     return bytes.readInt32BE(offset);
+}
+
+/**
+ * Reads the element count of a collection.
+ * Each element needs at least its own 4-byte length, so the count cannot be
+ * larger than the bytes that remain. This bounds the loop by the size of the cell.
+ */
+function decodeCollectionCount(bytes: Buffer): number {
+    const count = decodeCollectionLength(bytes, 0);
+    if (
+        count < 0 ||
+        count * collectionLengthSize > bytes.length - collectionLengthSize
+    ) {
+        throw new TypeError("Invalid element count of the collection");
+    }
+    return count;
 }
 
 /**
