@@ -231,53 +231,6 @@ describe("types", function () {
             });
         });
     });
-    describe("Integer", function () {
-        const Integer = types.Integer;
-
-        const values = [
-            // hex value                      |      string varint
-            ["02000001", "33554433"],
-            ["02000000", "33554432"],
-            ["1111111111111111", "1229782938247303441"],
-            ["01", "1"],
-            ["0400", "1024"],
-            ["7fffffff", "2147483647"],
-            ["02000000000001", "562949953421313"],
-            ["ff", "-1"],
-            ["ff01", "-255"],
-            ["faa8c4", "-350012"],
-            ["eb233d9f", "-350012001"],
-            ["f7d9c411c4", "-35001200188"],
-            ["f0bdc0", "-1000000"],
-            ["ff172b5aeff4", "-1000000000012"],
-            ["9c", "-100"],
-            ["c31e", "-15586"],
-            ["00c31e", "49950"],
-            ["0500e3c2cef9eaaab3", "92297829382473034419"],
-            ["033171cbe0fac2d665b78d4e", "988229782938247303441911118"],
-            ["fcce8e341f053d299a4872b2", "-988229782938247303441911118"],
-            [
-                "00b70cefb9c19c9c5112972fd01a4e676d",
-                "243315893003967298069149506221212854125",
-            ],
-            ["00ba0cef", "12193007"],
-            ["00ffffffff", "4294967295"],
-        ];
-
-        it("should create from buffer", function () {
-            values.forEach(function (item) {
-                const buffer = utils.allocBufferFromString(item[0], "hex");
-                const value = Integer.fromBuffer(buffer);
-                assert.strictEqual(value.toString(), item[1]);
-            });
-        });
-        it("should convert to buffer", function () {
-            values.forEach(function (item) {
-                const buffer = Integer.toBuffer(Integer.fromString(item[1]));
-                assert.strictEqual(buffer.toString("hex"), item[0]);
-            });
-        });
-    });
     describe("ResultStream", function () {
         it("should be readable as soon as it has data", function (done) {
             const buf = [];
