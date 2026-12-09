@@ -232,10 +232,13 @@ class BigDecimal {
     /**
      * Returns a BigDecimal representation of the Number.
      * The scale is the one of the shortest text of the number: `1e-7` has the scale 7.
+     * @throws {TypeError} When the number is NaN or an infinity.
      */
     static fromNumber(value: number): BigDecimal {
-        if (isNaN(value)) {
-            return new BigDecimal(bigIntZero, 0);
+        if (!Number.isFinite(value)) {
+            throw new TypeError(
+                `Invalid decimal value: ${value}. NaN and the infinities have no decimal value`,
+            );
         }
         return BigDecimal.fromString(value.toString());
     }

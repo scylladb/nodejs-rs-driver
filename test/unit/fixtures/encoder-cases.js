@@ -921,7 +921,6 @@ const cases = [
         t(dataTypes.decimal),
         () => "0x10",
     ],
-    // TODO: NaN becomes 0. Reject it.
     ["decimal NaN", "default", t(dataTypes.decimal), () => NaN],
     [
         "decimal large",

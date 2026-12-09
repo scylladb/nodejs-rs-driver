@@ -651,7 +651,12 @@
     "decimal string with radix prefix": {
         "error": ["TypeError", "Invalid decimal value: \"0x10\""]
     },
-    "decimal NaN": { "hex": "0000000000" },
+    "decimal NaN": {
+        "error": [
+            "TypeError",
+            "Invalid decimal value: NaN. NaN and the infinities have no decimal value"
+        ]
+    },
     "decimal large": { "hex": "0000000306163e665beb7ca6a2e1a64244cb" },
     "decimal negative large": { "hex": "00000001ca758afbc70c7f0ad7" },
     "decimal negative scale": { "hex": "fffffffd05" },
