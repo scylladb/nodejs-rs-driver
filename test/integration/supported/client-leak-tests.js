@@ -182,4 +182,20 @@ describe("Client collection", function () {
         });
         assert.strictEqual(collected, 0);
     });
+
+    it("expose-gc: a property of a KeyspaceMetadata keeps the client alive", async function () {
+        const collected = await countCollected((client) => {
+            const keyspace = client.metadata.getKeyspace("system_schema");
+            keyspace.cap = () => client.keyspace;
+        });
+        assert.strictEqual(collected, 0);
+    });
+
+    it("expose-gc: a property of a TableMetadata keeps the client alive", async function () {
+        const collected = await countCollected((client) => {
+            const table = client.metadata.getTable("system_schema", "tables");
+            table.cap = () => client.keyspace;
+        });
+        assert.strictEqual(collected, 0);
+    });
 });
