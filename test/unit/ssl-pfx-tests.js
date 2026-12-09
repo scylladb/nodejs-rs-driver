@@ -1,0 +1,45 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { assert } = require("chai");
+const Client = require("../../lib/client");
+
+const fixtures = path.join(__dirname, "fixtures", "tls");
+const pfx = fs.readFileSync(path.join(fixtures, "client.p12"));
+
+// No process can listen on port 0, so a connection to it always fails, even when
+// a local service uses another port. The TLS context is built before any connection
+// attempt, so an error about the PFX comes from the options, not from the network.
+function newClient(sslOptions) {
+    return new Client({
+        contactPoints: ["127.0.0.1:0"],
+        localDataCenter: "dc1",
+        sslOptions,
+    });
+}
+
+async function connectError(sslOptions) {
+    const client = newClient(sslOptions);
+    try {
+        await client.connect();
+    } catch (e) {
+        return e;
+    } finally {
+        await client.shutdown();
+    }
+    assert.fail("connect() was expected to fail");
+}
+
+describe("sslOptions.pfx", function () {
+    it("fails to parse a valid PFX Buffer", async function () {
+        const err = await connectError({
+            pfx,
+            passphrase: "secret",
+            rejectUnauthorized: false,
+        });
+        // The bytes are corrupted on their way to Rust, so OpenSSL rejects the PFX.
+        assert.match(err.message, /PKCS12/);
+        assert.match(err.message, /asn1 encoding routines/);
+    });
+});
