@@ -4,7 +4,7 @@ const { assert } = require("chai");
 const Encoder = require("../../lib/encoder");
 const types = require("../../lib/types");
 
-const { dataTypes, Integer, BigDecimal } = types;
+const { dataTypes, BigDecimal } = types;
 const int = { code: dataTypes.int };
 const varint = { code: dataTypes.varint };
 const decimal = { code: dataTypes.decimal };
@@ -16,14 +16,10 @@ describe("Decoding of varint and decimal values", function () {
     const bigIntEncoder = new Encoder(4, {
         encoding: { useBigIntAsVarint: true },
     });
-    const integerEncoder = new Encoder(4, {
-        encoding: { useBigIntAsVarint: false },
-    });
 
     describe("the empty value", function () {
         it("decodes an empty varint value as null", function () {
             assert.isNull(bigIntEncoder.decode(hex(""), varint));
-            assert.isNull(integerEncoder.decode(hex(""), varint));
         });
 
         it("decodes an empty decimal value as null", function () {
@@ -128,19 +124,6 @@ describe("Decoding of varint and decimal values", function () {
             for (const [bytes, normalized, value] of cases) {
                 assert.strictEqual(
                     bigIntEncoder.encode(value, varint).toString("hex"),
-                    normalized,
-                    bytes,
-                );
-            }
-        });
-
-        it("decodes varint values as Integer", function () {
-            for (const [bytes, normalized, value] of cases) {
-                const decoded = integerEncoder.decode(hex(bytes), varint);
-                assert.instanceOf(decoded, Integer);
-                assert.strictEqual(decoded.toString(), value.toString(), bytes);
-                assert.strictEqual(
-                    Integer.toBuffer(decoded).toString("hex"),
                     normalized,
                     bytes,
                 );

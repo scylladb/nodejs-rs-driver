@@ -584,29 +584,37 @@
     "varint -(2^32)": { "hex": "ff00000000" },
     "varint -(2^32) - 1": { "hex": "feffffffff" },
     "varint max safe integer": { "hex": "1fffffffffffff" },
-    "varint fraction": { "hex": "01" },
-    "varint NaN": { "hex": "00" },
-    "varint Integer": { "hex": "018ee90ff6c373e0ee4e3f0ad2" },
-    "varint negative Integer": { "hex": "fe7116f0093c8c1f11b1c0f52e" },
-    "varint Integer from bits": { "hex": "7fffffffff00000000" },
-    "varint numeric string": { "hex": "ff54ab567314e0f52e" },
-    "varint empty string": {
-        "error": ["TypeError", "number format error: empty string"]
+    "varint number": {
+        "error": [
+            "TypeError",
+            "Not a valid varint, expected BigInt, obtained 5"
+        ]
     },
-    "varint bad string": { "hex": "00" },
+    "varint fraction": {
+        "error": [
+            "TypeError",
+            "Not a valid varint, expected BigInt, obtained 1.5"
+        ]
+    },
+    "varint NaN": {
+        "error": [
+            "TypeError",
+            "Not a valid varint, expected BigInt, obtained NaN"
+        ]
+    },
+    "varint numeric string": { "hex": "ff54ab567314e0f52e" },
+    "varint empty string": { "hex": "00" },
+    "varint bad string": {
+        "error": ["SyntaxError", "Cannot convert abc to a BigInt"]
+    },
     "varint Buffer": { "hex": "0102" },
     "varint boolean": {
         "error": [
             "TypeError",
-            "Not a valid varint, expected Integer/Number/String/Buffer, obtained true"
+            "Not a valid varint, expected BigInt, obtained true"
         ]
     },
-    "varint BigInt": {
-        "error": [
-            "TypeError",
-            "Not a valid varint, expected Integer/Number/String/Buffer, obtained 5n"
-        ]
-    },
+    "varint BigInt": { "hex": "05" },
     "varint BigInt mode 0": { "hex": "00" },
     "varint BigInt mode -1": { "hex": "ff" },
     "varint BigInt mode 127": { "hex": "7f" },
@@ -631,12 +639,6 @@
         "error": [
             "TypeError",
             "Not a valid varint, expected BigInt, obtained 5"
-        ]
-    },
-    "varint BigInt mode Integer": {
-        "error": [
-            "TypeError",
-            "Not a valid varint, expected BigInt, obtained Integer {}"
         ]
     },
     "decimal BigDecimal": { "hex": "00000004075bcd15" },
