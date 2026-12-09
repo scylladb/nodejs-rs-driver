@@ -562,7 +562,10 @@ class DefaultExecutionOptions extends ExecutionOptions {
     }
 
     getLoadBalancingPolicy(): LoadBalancingPolicy | undefined {
-        return this.#profile.loadBalancing;
+        return ifUndefined(
+            this.#profile.loadBalancing,
+            this.#client.options.policies!.loadBalancing,
+        );
     }
 
     /** @internal */

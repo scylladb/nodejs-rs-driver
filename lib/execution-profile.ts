@@ -113,15 +113,21 @@ export class ProfileManager {
         this.#profilesMap = {};
         this.#profiles.forEach((p) => {
             this.#profilesMap[p.name] = p;
-            // Set required properties
-            p.loadBalancing =
-                p.loadBalancing || this.#defaultProfile.loadBalancing;
-            // Using array indexOf is not very efficient (O(n)) but the amount of profiles should be limited
-            // and a handful of load-balancing policies (no hashcode for load-Balancing policies)
-            if (this.#loadBalancingPolicies.indexOf(p.loadBalancing!) === -1) {
-                this.#loadBalancingPolicies.push(p.loadBalancing!);
-            }
+            this.#addLoadBalancingPolicy(p.loadBalancing);
         });
+        // A named profile that sets no policy falls back to this one.
+        this.#addLoadBalancingPolicy(options.policies?.loadBalancing);
+    }
+
+    /**
+     * Collects a policy to initialize it once.
+     * Using array indexOf is not very efficient (O(n)) but the amount of profiles should be limited
+     * and a handful of load-balancing policies (no hashcode for load-Balancing policies)
+     */
+    #addLoadBalancingPolicy(policy: LoadBalancingPolicy | undefined): void {
+        if (policy && this.#loadBalancingPolicies.indexOf(policy) === -1) {
+            this.#loadBalancingPolicies.push(policy);
+        }
     }
 
     async init(client: Client, hosts: HostMap): Promise<void> {

@@ -104,8 +104,8 @@ describe("ProfileManager", function () {
 });
 
 describe("Fallback of a named ExecutionProfile", function () {
-    // A named profile does not inherit from the default profile, except for loadBalancing.
-    // This is the same as in cassandra-driver.
+    // A named profile does not inherit any option from the default profile.
+    // The same rule applies to each option, as in the Rust Driver.
     function createClient() {
         const options = clientOptions.defaultOptions();
         options.queryOptions.consistency = types.consistencies.localOne;
@@ -158,9 +158,22 @@ describe("Fallback of a named ExecutionProfile", function () {
         assert.strictEqual(eo.getRetryPolicy(), client.options.policies.retry);
     });
 
-    it("inherits only loadBalancing from the default profile", function () {
+    it("falls back to the client load balancing policy, not to the default profile", function () {
         const client = createClient();
         const eo = execOptions(client, "named");
+        assert.strictEqual(
+            eo.getLoadBalancingPolicy(),
+            client.options.policies.loadBalancing,
+        );
+        assert.strictEqual(
+            client.profileManager.getProfile("named").loadBalancing,
+            undefined,
+        );
+    });
+
+    it("uses the policy of the default profile when no profile is selected", function () {
+        const client = createClient();
+        const eo = execOptions(client, undefined);
         assert.strictEqual(
             eo.getLoadBalancingPolicy(),
             client.defaultProfile.loadBalancing,
