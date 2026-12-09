@@ -170,35 +170,33 @@ describe("BigDecimal", function () {
             });
         });
     });
-    // BigDecimal rescales with Math.pow(10, scale difference). That is
-    // not exact from 10^23, and it is Infinity from 10^309.
+    // The rescale uses an exact power of ten.
     describe("values with scales that differ by 23 or more", function () {
         const zeros = "0".repeat(30);
 
-        // BUG (issue 689): the lower-scale value is rescaled wrongly.
-        it("compares and adds with a wrong result", function () {
+        it("compares and adds with the right result", function () {
             const one = new BigDecimal(1, 0);
             const tiny = new BigDecimal(5, 400);
-            // The right result is false.
-            assert.strictEqual(one.equals(new BigDecimal(0, 400)), true);
-            // The right result is true.
+            assert.strictEqual(one.equals(new BigDecimal(0, 400)), false);
             assert.strictEqual(
                 BigDecimal.fromString("1").equals(
                     BigDecimal.fromString("1." + zeros),
                 ),
-                false,
+                true,
             );
-            // The right result is 0.
             assert.strictEqual(
                 BigDecimal.fromString("1").compare(
                     BigDecimal.fromString("1." + zeros),
                 ),
-                1,
+                0,
             );
-            // The right result starts with "1.0000000000".
             assert.strictEqual(
-                one.add(tiny).toString().slice(0, 12),
-                "0.0000000000",
+                one.add(tiny).toString(),
+                "1." + "0".repeat(399) + "5",
+            );
+            assert.strictEqual(
+                one.subtract(tiny).toString(),
+                "0." + "9".repeat(399) + "5",
             );
         });
     });

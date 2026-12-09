@@ -5,15 +5,30 @@ import { appendVarintAsBigInt, decodeVarintAsBigInt } from "../varint";
 // The code avoids BigInt literals (10n) and `**` on a BigInt: users of the shipped
 // `.ts` sources can have a TypeScript target that does not allow them.
 const bigIntZero = BigInt(0);
+const bigIntTen = BigInt(10);
 
 /**
- * @returns 10 to the power of `exponent`, as Math.pow gives it.
- * This is not exact from 10^23, and it is 0 from 10^309, because Math.pow gives
- * Infinity there. Integer.fromNumber did the same.
+ * @returns 10 to the power of `exponent`, exactly. The exponent is a non-negative integer.
  */
-function inexactPowerOfTen(exponent: number): bigint {
-    const power = Math.pow(10, exponent);
-    return Number.isFinite(power) ? BigInt(power) : bigIntZero;
+function powerOfTen(exponent: number): bigint {
+    let result = BigInt(1);
+    let base = bigIntTen;
+    // Square and multiply: it needs about log2(exponent) steps.
+    for (let e = exponent; e > 0; e = Math.floor(e / 2)) {
+        if (e % 2 === 1) {
+            result *= base;
+        }
+        base *= base;
+    }
+    return result;
+}
+
+/**
+ * @returns The value times 10 to the power of `diffScale`.
+ * A zero stays zero, and it does not need the power, which can be very large.
+ */
+function rescale(value: bigint, diffScale: number): bigint {
+    return value === bigIntZero ? value : value * powerOfTen(diffScale);
 }
 
 /** @module types */
@@ -210,19 +225,13 @@ class BigDecimal {
         if (this.#scale < other.#scale) {
             const diffScale = other.#scale - this.#scale;
             return new BigDecimal(
-                operation(
-                    this.#intVal * inexactPowerOfTen(diffScale),
-                    other.#intVal,
-                ),
+                operation(rescale(this.#intVal, diffScale), other.#intVal),
                 other.#scale,
             );
         }
         const diffScale = this.#scale - other.#scale;
         return new BigDecimal(
-            operation(
-                this.#intVal,
-                other.#intVal * inexactPowerOfTen(diffScale),
-            ),
+            operation(this.#intVal, rescale(other.#intVal, diffScale)),
             this.#scale,
         );
     }
