@@ -302,12 +302,14 @@ describe("BigDecimal", function () {
         });
     });
     describe("a negative scale", function () {
-        // TODO: toString drops the zeros of a negative scale. The value is
-        // 5000. Quirk V1.
-        it("gives the wrong text and number", function () {
-            const value = new BigDecimal(BigInt(5), -3);
-            assert.strictEqual(value.toString(), "5.");
-            assert.strictEqual(value.toNumber(), 5);
+        it("toString adds the zeros, and toNumber is right", function () {
+            const text = (u, scale) =>
+                new BigDecimal(BigInt(u), scale).toString();
+            assert.strictEqual(text(5, -3), "5000");
+            assert.strictEqual(text(-5, -3), "-5000");
+            assert.strictEqual(text(15, -2), "1500");
+            assert.strictEqual(text(0, -3), "0");
+            assert.strictEqual(new BigDecimal(BigInt(5), -3).toNumber(), 5000);
         });
     });
 });
