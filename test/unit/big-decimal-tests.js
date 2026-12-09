@@ -180,4 +180,36 @@ describe("BigDecimal", function () {
             });
         });
     });
+    // BigDecimal rescales with Math.pow(10, scale difference). That is
+    // not exact from 10^23, and it is Infinity from 10^309.
+    describe("values with scales that differ by 23 or more", function () {
+        const zeros = "0".repeat(30);
+
+        // BUG (issue 689): the lower-scale value is rescaled wrongly.
+        it("compares and adds with a wrong result", function () {
+            const one = new BigDecimal(1, 0);
+            const tiny = new BigDecimal(5, 400);
+            // The right result is false.
+            assert.strictEqual(one.equals(new BigDecimal(0, 400)), true);
+            // The right result is true.
+            assert.strictEqual(
+                BigDecimal.fromString("1").equals(
+                    BigDecimal.fromString("1." + zeros),
+                ),
+                false,
+            );
+            // The right result is 0.
+            assert.strictEqual(
+                BigDecimal.fromString("1").compare(
+                    BigDecimal.fromString("1." + zeros),
+                ),
+                1,
+            );
+            // The right result starts with "1.0000000000".
+            assert.strictEqual(
+                one.add(tiny).toString().slice(0, 12),
+                "0.0000000000",
+            );
+        });
+    });
 });
