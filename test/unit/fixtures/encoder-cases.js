@@ -898,18 +898,28 @@ const cases = [
     ["decimal negative", "default", t(dataTypes.decimal), () => "-0.001"],
     ["decimal zero", "default", t(dataTypes.decimal), () => 0],
     ["decimal number fraction", "default", t(dataTypes.decimal), () => 1.25],
-    // TODO: the scale is 20, because the number goes through toFixed(20).
-    // The value is correct. A fix of "decimal number 1e21" can change the
-    // scale to 7.
+    // The scale is 7, the scale of the shortest text of the number.
     [
         "decimal number with exponent",
         "default",
         t(dataTypes.decimal),
         () => 1e-7,
     ],
-    // TODO: toFixed gives exponent notation for 1e21 and more. It was
-    // encoded as 1. Now BigInt throws a SyntaxError. Read the exponent.
+    // The exponent goes into the scale: unscaled value 1, scale -21.
     ["decimal number 1e21", "default", t(dataTypes.decimal), () => 1e21],
+    // Unscaled value 15, scale -2.
+    [
+        "decimal string with exponent",
+        "default",
+        t(dataTypes.decimal),
+        () => "1.5E+3",
+    ],
+    [
+        "decimal string with radix prefix",
+        "default",
+        t(dataTypes.decimal),
+        () => "0x10",
+    ],
     // TODO: NaN becomes 0. Reject it.
     ["decimal NaN", "default", t(dataTypes.decimal), () => NaN],
     [
@@ -940,7 +950,6 @@ const cases = [
     ],
     // TODO: the message is about null or undefined, not the empty string.
     ["decimal empty string", "default", t(dataTypes.decimal), () => ""],
-    // TODO: BigInt throws a SyntaxError. It was encoded as 0. Throw a TypeError.
     ["decimal bad string", "default", t(dataTypes.decimal), () => "abc"],
     // TODO: the message names varint, not decimal.
     ["decimal boolean", "default", t(dataTypes.decimal), () => true],

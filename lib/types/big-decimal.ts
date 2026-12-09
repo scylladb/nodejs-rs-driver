@@ -7,6 +7,29 @@ import { appendVarintAsBigInt, decodeVarintAsBigInt } from "../varint";
 const bigIntZero = BigInt(0);
 const bigIntTen = BigInt(10);
 
+const CHAR_0 = 48;
+const CHAR_9 = 57;
+const CHAR_PLUS = 43;
+const CHAR_MINUS = 45;
+const CHAR_POINT = 46;
+const CHAR_E_LOWER = 101;
+const CHAR_E_UPPER = 69;
+const MAX_INT32 = 2147483647;
+const MIN_INT32 = -2147483648;
+// With this exponent or a larger one, the scale is outside the range of an int32
+// even for the longest text that a string can hold.
+const MAX_EXPONENT = 4294967295;
+
+function invalidDecimal(text: string): TypeError {
+    return new TypeError(`Invalid decimal value: ${JSON.stringify(text)}`);
+}
+
+function scaleOutOfRange(text: string): TypeError {
+    return new TypeError(
+        `The scale of the decimal value ${JSON.stringify(text)} is outside the range of a 32-bit integer`,
+    );
+}
+
 /**
  * @returns 10 to the power of `exponent`, exactly. The exponent is a non-negative integer.
  */
@@ -122,40 +145,99 @@ class BigDecimal {
     }
 
     /**
-     * Returns a BigDecimal representation of the string
+     * Returns a BigDecimal representation of the string.
+     * The text is a decimal number: an optional sign, digits with at most one point,
+     * and an optional exponent (`e` or `E`, an optional sign, and digits).
+     * Spaces at the start and at the end are ignored.
+     * An exponent goes into the scale: `"1.5E+3"` has the unscaled value 15 and the scale -2.
+     * @throws {TypeError} When the text is empty, is not a decimal number, or its scale is
+     *     outside the range of a 32-bit integer.
      */
     static fromString(value: string): BigDecimal {
         if (!value) {
             throw new TypeError("Invalid null or undefined value");
         }
         value = value.trim();
-        // An empty unscaled value ("." or only spaces) is an error, as it was with
-        // Integer.fromString. BigInt("") would give 0.
-        if (value === "" || value === ".") {
-            throw new TypeError("number format error: empty string");
+        const length = value.length;
+        // One pass: it checks each character, and it records where the point and the exponent are.
+        let index = 0;
+        let code = value.charCodeAt(0);
+        if (code === CHAR_PLUS || code === CHAR_MINUS) {
+            index = 1;
         }
-        const scaleIndex = value.indexOf(".");
-        let scale = 0;
-        if (scaleIndex >= 0) {
-            scale = value.length - 1 - scaleIndex;
-            value = value.substr(0, scaleIndex) + value.substr(scaleIndex + 1);
+        const digitsStart = index;
+        let pointIndex = -1;
+        let exponentIndex = -1;
+        for (; index < length; index++) {
+            code = value.charCodeAt(index);
+            if (code >= CHAR_0 && code <= CHAR_9) {
+                continue;
+            }
+            if (code === CHAR_POINT && pointIndex < 0) {
+                pointIndex = index;
+            } else if (code === CHAR_E_LOWER || code === CHAR_E_UPPER) {
+                exponentIndex = index;
+                break;
+            } else {
+                throw invalidDecimal(value);
+            }
         }
-        return new BigDecimal(BigInt(value), scale);
+        const mantissaEnd = exponentIndex < 0 ? length : exponentIndex;
+        const hasPoint = pointIndex >= 0;
+        // A point alone, and a sign alone, have no digits.
+        if (mantissaEnd - digitsStart - (hasPoint ? 1 : 0) === 0) {
+            throw invalidDecimal(value);
+        }
+        let exponent = 0;
+        if (exponentIndex >= 0) {
+            index = exponentIndex + 1;
+            code = value.charCodeAt(index);
+            const negative = code === CHAR_MINUS;
+            if (negative || code === CHAR_PLUS) {
+                index++;
+            }
+            if (index === length) {
+                throw invalidDecimal(value);
+            }
+            for (; index < length; index++) {
+                code = value.charCodeAt(index);
+                if (code < CHAR_0 || code > CHAR_9) {
+                    throw invalidDecimal(value);
+                }
+                exponent = exponent * 10 + (code - CHAR_0);
+                // No scale in the range of an int32 can come from a larger exponent.
+                if (exponent > MAX_EXPONENT) {
+                    throw scaleOutOfRange(value);
+                }
+            }
+            if (negative) {
+                exponent = -exponent;
+            }
+        }
+        let scale = -exponent;
+        let digits =
+            exponentIndex < 0 ? value : value.substring(0, mantissaEnd);
+        if (hasPoint) {
+            scale += mantissaEnd - 1 - pointIndex;
+            digits =
+                value.substring(0, pointIndex) +
+                value.substring(pointIndex + 1, mantissaEnd);
+        }
+        if (scale > MAX_INT32 || scale < MIN_INT32) {
+            throw scaleOutOfRange(value);
+        }
+        return new BigDecimal(BigInt(digits), scale);
     }
 
     /**
-     * Returns a BigDecimal representation of the Number
+     * Returns a BigDecimal representation of the Number.
+     * The scale is the one of the shortest text of the number: `1e-7` has the scale 7.
      */
     static fromNumber(value: number): BigDecimal {
         if (isNaN(value)) {
             return new BigDecimal(bigIntZero, 0);
         }
-        let textValue = value.toString();
-        if (textValue.indexOf("e") >= 0) {
-            // get until scale 20
-            textValue = value.toFixed(20);
-        }
-        return BigDecimal.fromString(textValue);
+        return BigDecimal.fromString(value.toString());
     }
 
     /**

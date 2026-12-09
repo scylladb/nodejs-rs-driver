@@ -645,9 +645,11 @@
     "decimal negative": { "hex": "00000003ff" },
     "decimal zero": { "hex": "0000000000" },
     "decimal number fraction": { "hex": "000000027d" },
-    "decimal number with exponent": { "hex": "0000001409184e72a000" },
-    "decimal number 1e21": {
-        "error": ["SyntaxError", "Cannot convert 1e+21 to a BigInt"]
+    "decimal number with exponent": { "hex": "0000000701" },
+    "decimal number 1e21": { "hex": "ffffffeb01" },
+    "decimal string with exponent": { "hex": "fffffffe0f" },
+    "decimal string with radix prefix": {
+        "error": ["TypeError", "Invalid decimal value: \"0x10\""]
     },
     "decimal NaN": { "hex": "0000000000" },
     "decimal large": { "hex": "0000000306163e665beb7ca6a2e1a64244cb" },
@@ -658,7 +660,7 @@
         "error": ["TypeError", "Invalid null or undefined value"]
     },
     "decimal bad string": {
-        "error": ["SyntaxError", "Cannot convert abc to a BigInt"]
+        "error": ["TypeError", "Invalid decimal value: \"abc\""]
     },
     "decimal boolean": {
         "error": [

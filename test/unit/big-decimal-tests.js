@@ -259,10 +259,8 @@ describe("BigDecimal", function () {
         });
     });
     describe("fromString() with input that is not a decimal", function () {
-        // The text is not a decimal, so fromString throws. BigInt throws a SyntaxError.
+        // The text is not a decimal, so fromString throws a TypeError that names the input.
         const inputs = [
-            "1e5",
-            "1.5E+3",
             "abc",
             "12abc",
             "1,000",
@@ -271,34 +269,153 @@ describe("BigDecimal", function () {
             "1 2",
             "+",
             "-",
+            "+-1",
+            "--1",
+            "1e",
+            "1e+",
+            "1e-",
+            "e5",
+            ".e5",
+            "1.e",
+            "1e5.5",
+            "1e5e5",
+            "1n",
+            "Infinity",
+            "NaN",
+            // A radix prefix.
+            "0x10",
+            "0x1.8",
+            "0b1",
+            "0o7",
+            "-0x10",
+            // Digits of other scripts.
+            "\u0663",
+            "\uff11",
+            // Other space than the ASCII one inside the text.
+            "1\u00a0000",
+            "1\n2",
         ];
         for (const text of inputs) {
-            it(`throws a SyntaxError for ${JSON.stringify(text)}`, function () {
-                assert.throws(() => BigDecimal.fromString(text), SyntaxError);
+            it(`throws a TypeError for ${JSON.stringify(text)}`, function () {
+                assert.throws(
+                    () => BigDecimal.fromString(text),
+                    (e) =>
+                        e instanceof TypeError &&
+                        e.message.includes(JSON.stringify(text.trim())),
+                );
             });
         }
-        it("throws a SyntaxError for a number that has an exponent or is not finite", function () {
-            for (const n of [1e21, 1.5e22, -2e25, Infinity, -Infinity]) {
-                assert.throws(() => BigDecimal.fromNumber(n), SyntaxError);
-            }
-        });
         it("throws a TypeError for an empty unscaled value", function () {
             for (const text of ["", ".", "  ", " . "]) {
                 assert.throws(() => BigDecimal.fromString(text), TypeError);
             }
         });
-        it("still reads valid input", function () {
+        it("throws a TypeError when the scale is outside the range of an int32", function () {
+            for (const text of [
+                "1e2147483649",
+                "1e-2147483648",
+                "1e99999999999",
+                "1e-99999999999",
+                "1e99999999999999999999999",
+            ]) {
+                assert.throws(() => BigDecimal.fromString(text), TypeError);
+            }
+        });
+    });
+    describe("fromString() with valid input", function () {
+        // [text, unscaled value, scale]
+        const cases = [
+            ["123", "123", 0],
+            ["+12.5", "125", 1],
+            ["-0.001", "-1", 3],
+            [" 12 ", "12", 0],
+            ["12.50", "1250", 2],
+            ["-007.50", "-750", 2],
+            [".5", "5", 1],
+            ["-.5", "-5", 1],
+            ["5.", "5", 0],
+            ["00012", "12", 0],
+            ["0", "0", 0],
+            ["1e5", "1", -5],
+            ["1E5", "1", -5],
+            ["1.5E+3", "15", -2],
+            ["1E-3", "1", 3],
+            [".5e1", "5", 0],
+            ["5.e1", "5", -1],
+            ["1e+0", "1", 0],
+            ["-0e5", "0", -5],
+            ["1.25e-2", "125", 4],
+            ["1e0005", "1", -5],
+            ["1e2147483648", "1", -2147483648],
+            ["1e-2147483647", "1", 2147483647],
+            ["1.5e-2147483646", "15", 2147483647],
+        ];
+        for (const [text, unscaled, scale] of cases) {
+            it(`reads ${JSON.stringify(text)}`, function () {
+                const expected = new BigDecimal(BigInt(unscaled), scale);
+                assert.strictEqual(
+                    BigDecimal.toBuffer(BigDecimal.fromString(text)).toString(
+                        "hex",
+                    ),
+                    BigDecimal.toBuffer(expected).toString("hex"),
+                );
+            });
+        }
+        it("gives the value of an exponent", function () {
             const text = (s) => BigDecimal.fromString(s).toString();
-            assert.strictEqual(text("+12.5"), "12.5");
-            assert.strictEqual(text("-0.001"), "-0.001");
-            assert.strictEqual(text(" 12 "), "12");
-            assert.strictEqual(text("12.50"), "12.50");
-            assert.strictEqual(text("-007.50"), "-7.50");
-            assert.strictEqual(text(".5"), "0.5");
-            assert.strictEqual(text("5."), "5");
-            assert.strictEqual(text("0"), "0");
-            assert.strictEqual(text("0.5"), "0.5");
-            assert.strictEqual(text("00012"), "12");
+            assert.strictEqual(text("1e5"), "100000");
+            assert.strictEqual(text("1.5E+3"), "1500");
+            assert.strictEqual(text("1E-3"), "0.001");
+            assert.strictEqual(text("-2.5e-3"), "-0.0025");
+        });
+    });
+    describe("fromNumber()", function () {
+        it("is exact for a number whose text has an exponent", function () {
+            const text = (n) => BigDecimal.fromNumber(n).toString();
+            assert.strictEqual(text(1e21), "1" + "0".repeat(21));
+            assert.strictEqual(text(1.5e22), "15" + "0".repeat(21));
+            assert.strictEqual(text(-2e25), "-2" + "0".repeat(25));
+            assert.strictEqual(text(1e-7), "0.0000001");
+            assert.strictEqual(text(1.5e-10), "0.00000000015");
+        });
+        it("keeps the scale of the shortest text of the number", function () {
+            const scaleOf = (n) =>
+                BigDecimal.toBuffer(BigDecimal.fromNumber(n)).readInt32BE(0);
+            assert.strictEqual(scaleOf(1e-7), 7);
+            assert.strictEqual(scaleOf(1e21), -21);
+            assert.strictEqual(scaleOf(1.25), 2);
+        });
+        it("keeps the largest and the smallest numbers", function () {
+            for (const n of [
+                Number.MAX_VALUE,
+                -Number.MAX_VALUE,
+                Number.MIN_VALUE,
+                -Number.MIN_VALUE,
+            ]) {
+                assert.strictEqual(BigDecimal.fromNumber(n).toNumber(), n);
+            }
+        });
+        it("round-trips random numbers", function () {
+            const view = new DataView(new ArrayBuffer(8));
+            let seed = 12345;
+            const next = () => {
+                seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+                return seed;
+            };
+            for (let i = 0; i < 2000; i++) {
+                view.setUint32(0, next());
+                view.setUint32(4, next());
+                const n = view.getFloat64(0);
+                if (!Number.isFinite(n)) {
+                    continue;
+                }
+                assert.strictEqual(BigDecimal.fromNumber(n).toNumber(), n);
+            }
+        });
+        it("throws a TypeError for an infinity", function () {
+            for (const n of [Infinity, -Infinity]) {
+                assert.throws(() => BigDecimal.fromNumber(n), TypeError);
+            }
         });
     });
     describe("a negative scale", function () {
@@ -310,32 +427,6 @@ describe("BigDecimal", function () {
             assert.strictEqual(text(15, -2), "1500");
             assert.strictEqual(text(0, -3), "0");
             assert.strictEqual(new BigDecimal(BigInt(5), -3).toNumber(), 5000);
-        });
-    });
-    describe("fromString() with an exponent or a radix prefix", function () {
-        // TODO: BigInt reads a radix prefix, so the scale of a BigDecimal
-        // (base 10) is wrong. A valid exponent is not read. Issue 690.
-        it("gives a wrong value for a radix prefix", function () {
-            const text = (s) => BigDecimal.fromString(s).toString();
-            assert.strictEqual(text("0x10"), "16");
-            assert.strictEqual(text("0x1.8"), "2.4");
-            assert.strictEqual(text("0b1"), "1");
-            assert.strictEqual(text("0o7"), "7");
-        });
-        it("throws a SyntaxError for an exponent", function () {
-            for (const text of ["1E-3", ".5e1", "1e+0", "-0e5"]) {
-                assert.throws(() => BigDecimal.fromString(text), SyntaxError);
-            }
-        });
-        it("fromNumber throws a SyntaxError for the largest and smallest numbers", function () {
-            for (const n of [Number.MAX_VALUE, -Number.MAX_VALUE]) {
-                assert.throws(() => BigDecimal.fromNumber(n), SyntaxError);
-            }
-            // The value is lost: toFixed(20) cuts it.
-            assert.strictEqual(
-                BigDecimal.fromNumber(Number.MIN_VALUE).toString(),
-                "0.00000000000000000000",
-            );
         });
     });
 });
