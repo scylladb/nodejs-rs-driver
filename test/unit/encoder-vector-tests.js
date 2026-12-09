@@ -6,9 +6,7 @@ const Vector = require("../../lib/types/vector");
 const helper = require("../test-helper");
 
 describe("Vector tests", function () {
-    const encoder = new Encoder(4, {
-        encoding: { useBigIntAsVarint: true },
-    });
+    const encoder = new Encoder(4, {});
 
     helper.dataProviderWithCollections.forEach((data) => {
         it(`should encode and decode vector of ${data.subtypeString}`, function () {

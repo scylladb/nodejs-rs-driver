@@ -4,10 +4,6 @@ import util = require("util");
 import types = require("./types");
 const dataTypes = types.dataTypes;
 const Long = types.Long;
-/**
- * @deprecated Integer is deprecated. See `./types/integer.ts`
- */
-const Integer = types.Integer;
 const BigDecimal = types.BigDecimal;
 import utils = require("./utils");
 import token = require("./token");
@@ -272,7 +268,7 @@ class EncoderMembers {
 
     /** Selected from the encoding options, once, in the constructor. */
     decodeBigInt: (bytes: Buffer) => types.Long | bigint;
-    decodeVarint: (bytes: Buffer) => types.Integer | bigint | null;
+    decodeVarint: (bytes: Buffer) => bigint | null;
     encodeBigInt: ValueEncoder;
     encodeVarint: (out: GrowableBuffer, start: number, value: any) => number;
 
@@ -304,17 +300,15 @@ class EncoderMembers {
             ? this.#decodeCqlLongAsBigInt
             : this.#decodeCqlLongAsLong;
 
-        this.decodeVarint = encodingOptions.useBigIntAsVarint
-            ? this.#decodeVarintAsBigInt
-            : this.#decodeVarintAsInteger;
+        // A varint is always a BigInt. validateEncodingOptions rejects
+        // useBigIntAsVarint: false.
+        this.decodeVarint = this.#decodeVarintAsBigInt;
 
         this.encodeBigInt = encodingOptions.useBigIntAsLong
             ? this.#encodeBigIntFromBigInt
             : this.#encodeBigIntFromLong;
 
-        this.encodeVarint = encodingOptions.useBigIntAsVarint
-            ? this.#encodeVarintFromBigInt
-            : this.#encodeVarintFromInteger;
+        this.encodeVarint = this.#encodeVarintFromBigInt;
 
         this.decoders = {
             [dataTypes.custom]: this.decodeCustom,
@@ -503,15 +497,8 @@ class EncoderMembers {
     /**
      * @private
      */
-    #decodeVarintAsInteger(bytes: Buffer): types.Integer {
-        return Integer.fromBuffer(bytes);
-    }
-
-    /**
-     * @private
-     */
     #decodeVarintAsBigInt(bytes: Buffer): bigint | null {
-        // A zero-byte cell is not a number: it decodes as null (quirk R4).
+        // A zero-byte cell is not a number. It decodes as null, as it does for decimal.
         return bytes.length === 0 ? null : decodeVarintAsBigInt(bytes);
     }
 
@@ -931,29 +918,6 @@ class EncoderMembers {
         out.buffer.writeUInt32BE(Number(value >> bigIntThirtyTwo) >>> 0, start);
         out.buffer.writeUInt32BE(Number(value & bigInt32BitsOn), start + 4);
         return start + 8;
-    }
-
-    /**
-     * @private
-     */
-    #encodeVarintFromInteger(
-        out: GrowableBuffer,
-        start: number,
-        value: any,
-    ): number {
-        if (typeof value === "number") {
-            value = Integer.fromNumber(value);
-        }
-        if (typeof value === "string") {
-            value = Integer.fromString(value);
-        }
-        if (value instanceof Integer) {
-            return Integer.appendTo(value, out, start);
-        }
-        throw new TypeError(
-            "Not a valid varint, expected Integer/Number/String/Buffer, obtained " +
-                util.inspect(value),
-        );
     }
 
     /**
@@ -1944,8 +1908,6 @@ class Encoder extends EncoderMembers {
             return { code: dataTypes.timestamp };
         } else if (value instanceof Long) {
             return { code: dataTypes.bigint };
-        } else if (value instanceof Integer) {
-            return { code: dataTypes.varint };
         } else if (value instanceof BigDecimal) {
             return { code: dataTypes.decimal };
         } else if (value instanceof types.Uuid) {

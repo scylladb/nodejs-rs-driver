@@ -184,9 +184,7 @@ describe("types", function () {
     });
     describe("varint as BigInt", function () {
         const Encoder = require("../../lib/encoder");
-        const encoder = new Encoder(4, {
-            encoding: { useBigIntAsVarint: true },
-        });
+        const encoder = new Encoder(4, {});
         const varint = { code: types.dataTypes.varint };
 
         const values = [

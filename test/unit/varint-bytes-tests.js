@@ -61,9 +61,7 @@ function testValues() {
 
 describe("Encoder encoding varint", function () {
     it("gives the shortest two's complement of the value", function () {
-        const encoder = new Encoder(4, {
-            encoding: { useBigIntAsVarint: true },
-        });
+        const encoder = new Encoder(4, {});
         for (const n of testValues()) {
             const bytes = encoder.encode(n, { code: dataTypes.varint });
             assert.strictEqual(

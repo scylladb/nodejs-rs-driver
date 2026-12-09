@@ -11,20 +11,13 @@ const varint = { code: types.dataTypes.varint };
 // A varint is the two's complement of the value, in big-endian order, with any number of bytes.
 describe("Encoder decoding varint as BigInt", function () {
     const encoder = new Encoder(4, { encoding: { useBigIntAsVarint: true } });
-    const integerEncoder = new Encoder(4, {
-        encoding: { useBigIntAsVarint: false },
-    });
     const decode = (bytes) => encoder.decode(bytes, varint);
 
     // The correct values of random bytes, computed without the decoder under test:
-    // - fromHex reads the bytes as one hexadecimal number, then applies the sign.
-    //   This is the definition of the varint format.
-    // - fromInteger uses the decoder of Integer mode, which shares no code with
-    //   the decoder under test.
+    // fromHex reads the bytes as one hexadecimal number, then applies the sign.
+    // This is the definition of the varint format.
     const fromHex = (bytes) =>
         BigInt.asIntN(bytes.length * 8, BigInt("0x" + bytes.toString("hex")));
-    const fromInteger = (bytes) =>
-        BigInt(integerEncoder.decode(bytes, varint).toString());
 
     // The same bytes for each run.
     let seed = 99;
@@ -97,7 +90,6 @@ describe("Encoder decoding varint as BigInt", function () {
                 const hex = bytes.toString("hex");
                 const value = decode(bytes);
                 assert.strictEqual(value, fromHex(bytes), hex);
-                assert.strictEqual(value, fromInteger(bytes), hex);
             }
         }
     });
@@ -131,11 +123,6 @@ describe("Encoder decoding varint as BigInt", function () {
                 const value = decode(bytes);
                 // The values are too long to print.
                 assert.isTrue(value === fromHex(bytes), label);
-                // Integer.toString does not end for a value of 2^1024 or more.
-                // Thus, fromInteger can check only values of up to 128 bytes.
-                if (length <= 128) {
-                    assert.isTrue(value === fromInteger(bytes), label);
-                }
             }
         }
     });
