@@ -1270,21 +1270,39 @@ function normalizeSslOptions(
         normalized.secureOptions = BigInt(normalized.secureOptions);
     }
 
-    // The options require that the number of keys and certs match
+    // "Present" means neither undefined nor null: this is how the Rust layer
+    // decides that a field is set, so an empty value counts as set too.
+    // The options require that the number of keys and certs match.
     // While we only support a single cert and key for now, we need check for situations
     // where only one of them is provided.
-    // We double negate the values, to convert them to booleans
-    if ((normalized.cert ? 1 : 0) ^ (normalized.key ? 1 : 0)) {
+    const hasCert = isPresent(normalized.cert);
+    const hasKey = isPresent(normalized.key);
+    const hasPfx = isPresent(normalized.pfx);
+    if (hasCert !== hasKey) {
         throw new errors.ArgumentError(
             "Both cert and key must be provided together in sslOptions.",
         );
     }
 
     // We can check only with cert, as we ensure cert is provided when and only when the key is provided.
-    if (!!normalized.pfx && !!normalized.cert) {
+    if (hasPfx && hasCert) {
         throw new errors.ArgumentError(
             "Only one of (pfx) or (cert with key) must be provided in sslOptions.",
         );
+    }
+
+    // An empty cert would leave the connection without a client certificate,
+    // and an empty key would fail only at connect().
+    if (hasCert && normalized.cert.length === 0) {
+        throw new errors.ArgumentError("cert must not be empty in sslOptions.");
+    }
+
+    if (hasKey && normalized.key.length === 0) {
+        throw new errors.ArgumentError("key must not be empty in sslOptions.");
+    }
+
+    if (hasPfx && normalized.pfx.length === 0) {
+        throw new errors.ArgumentError("pfx must not be empty in sslOptions.");
     }
 
     return normalized;

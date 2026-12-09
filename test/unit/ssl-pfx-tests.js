@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { assert } = require("chai");
 const Client = require("../../lib/client");
+const errors = require("../../lib/errors");
 
 const fixtures = path.join(__dirname, "fixtures", "tls");
 const pfx = fs.readFileSync(path.join(fixtures, "client.p12"));
@@ -78,5 +79,79 @@ describe("sslOptions.pfx", function () {
                 /Unexpected type for pfx/,
             );
         });
+    });
+
+    // JS validation rejects these combinations in the constructor.
+    // The native session config test at the end of this file covers the Rust
+    // fallback, which used to abort the process.
+    describe("combined with cert and key", function () {
+        const cert = fs.readFileSync(path.join(fixtures, "cert.pem"));
+        const key = fs.readFileSync(path.join(fixtures, "key.pem"));
+
+        [
+            ["an empty pfx", { pfx: Buffer.alloc(0), cert, key }],
+            ["a pfx and an empty cert and key", { pfx, cert: "", key: "" }],
+            ["a pfx and a cert and a key", { pfx, cert, key }],
+        ].forEach(([name, sslOptions]) => {
+            it(`rejects ${name} with an ArgumentError`, function () {
+                assert.throws(
+                    () => newClient(sslOptions),
+                    errors.ArgumentError,
+                    /Only one of \(pfx\) or \(cert with key\)/,
+                );
+            });
+        });
+
+        it("treats a null pfx as absent", function () {
+            assert.doesNotThrow(() => newClient({ pfx: null, cert, key }));
+        });
+
+        [
+            [
+                "an empty cert string",
+                { cert: "", key },
+                /cert must not be empty/,
+            ],
+            [
+                "an empty cert Buffer",
+                { cert: Buffer.alloc(0), key },
+                /cert must not be empty/,
+            ],
+            ["an empty key string", { cert, key: "" }, /key must not be empty/],
+            [
+                "an empty key Buffer",
+                { cert, key: Buffer.alloc(0) },
+                /key must not be empty/,
+            ],
+            [
+                "an empty cert and an empty key",
+                { cert: "", key: "" },
+                /cert must not be empty/,
+            ],
+        ].forEach(([name, sslOptions, message]) => {
+            it(`rejects ${name} with an ArgumentError`, function () {
+                assert.throws(
+                    () => newClient(sslOptions),
+                    errors.ArgumentError,
+                    message,
+                );
+            });
+        });
+
+        it("rejects an empty cert without a key", function () {
+            assert.throws(
+                () => newClient({ cert: "" }),
+                errors.ArgumentError,
+                /Both cert and key/,
+            );
+        });
+    });
+
+    it("rejects an empty pfx alone with an ArgumentError", function () {
+        assert.throws(
+            () => newClient({ pfx: Buffer.alloc(0) }),
+            errors.ArgumentError,
+            /pfx must not be empty/,
+        );
     });
 });
