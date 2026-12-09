@@ -333,7 +333,11 @@ fn configure_ssl(options: &SslOptions) -> ConvertedResult<Option<OpenSsl010Confi
         // No configuration is valid configuration
         (None, None, None) => {}
         _ => {
-            panic!("Invalid pfx / cert combination. Should be enforced on JS side.")
+            // JS validation prevents this. A panic would abort the whole process,
+            // so we return an error instead.
+            return Err(ConvertedError::from(make_js_error(
+                "Invalid pfx / cert / key combination: provide either pfx, or both cert and key",
+            )));
         }
     };
 

@@ -154,4 +154,30 @@ describe("sslOptions.pfx", function () {
             /pfx must not be empty/,
         );
     });
+
+    describe("native session config", function () {
+        it("rejects connect() when the native options have a pfx and a cert", async function () {
+            const client = newClient({ rejectUnauthorized: false });
+            // The JS validation prevents this state, so we force it.
+            // Before the fix, this state aborted the whole process.
+            client.rustOptions.sslOptions.pfx = pfx;
+            client.rustOptions.sslOptions.cert = fs.readFileSync(
+                path.join(fixtures, "cert.pem"),
+                "utf8",
+            );
+            let error;
+            try {
+                await client.connect();
+            } catch (e) {
+                error = e;
+            } finally {
+                await client.shutdown();
+            }
+            assert.instanceOf(error, Error);
+            assert.match(
+                error.message,
+                /Invalid pfx \/ cert \/ key combination/,
+            );
+        });
+    });
 });
