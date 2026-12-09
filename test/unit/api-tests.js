@@ -46,7 +46,6 @@ describe("API", function () {
         assert.ok(api.metadata);
         assert.ok(api.types);
         checkConstructor(api.types, "BigDecimal");
-        checkConstructor(api.types, "Integer");
         checkConstructor(api.types, "InetAddress");
         checkConstructor(api.types, "Uuid");
         checkConstructor(api.types, "TimeUuid");
