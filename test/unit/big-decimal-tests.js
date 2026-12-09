@@ -412,8 +412,8 @@ describe("BigDecimal", function () {
                 assert.strictEqual(BigDecimal.fromNumber(n).toNumber(), n);
             }
         });
-        it("throws a TypeError for an infinity", function () {
-            for (const n of [Infinity, -Infinity]) {
+        it("throws a TypeError for NaN and the infinities", function () {
+            for (const n of [NaN, Infinity, -Infinity]) {
                 assert.throws(() => BigDecimal.fromNumber(n), TypeError);
             }
         });
