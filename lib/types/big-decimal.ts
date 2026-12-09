@@ -177,31 +177,7 @@ class BigDecimal {
      * @return The BigDecimal result.
      */
     subtract(other: BigDecimal): BigDecimal {
-        const first = this;
-        if (first.#scale === other.#scale) {
-            return new BigDecimal(
-                first.#intVal.subtract(other.#intVal),
-                first.#scale,
-            );
-        }
-        let diffScale;
-        let unscaledValue;
-        if (first.#scale < other.#scale) {
-            // The scale of this is lower
-            diffScale = other.#scale - first.#scale;
-            // multiple this unScaledValue to compare in the same scale
-            unscaledValue = first.#intVal
-                .multiply(Integer.fromNumber(Math.pow(10, diffScale)))
-                .subtract(other.#intVal);
-            return new BigDecimal(unscaledValue, other.#scale);
-        }
-        // The scale of this is higher
-        diffScale = first.#scale - other.#scale;
-        // multiple this unScaledValue to compare in the same scale
-        unscaledValue = first.#intVal.subtract(
-            other.#intVal.multiply(Integer.fromNumber(Math.pow(10, diffScale))),
-        );
-        return new BigDecimal(unscaledValue, first.#scale);
+        return this.#combine(other, (a, b) => a.subtract(b));
     }
 
     /**
@@ -210,31 +186,45 @@ class BigDecimal {
      * @return The BigDecimal result.
      */
     add(other: BigDecimal): BigDecimal {
-        const first = this;
-        if (first.#scale === other.#scale) {
+        return this.#combine(other, (a, b) => a.add(b));
+    }
+
+    /**
+     * Applies an operation to the unscaled values, after it gives both the higher of the two scales.
+     * The value with the lower scale is multiplied by 10 to the power of the scale difference.
+     */
+    #combine(
+        other: BigDecimal,
+        operation: (a: Integer, b: Integer) => Integer,
+    ): BigDecimal {
+        if (this.#scale === other.#scale) {
             return new BigDecimal(
-                first.#intVal.add(other.#intVal),
-                first.#scale,
+                operation(this.#intVal, other.#intVal),
+                this.#scale,
             );
         }
-        let diffScale;
-        let unscaledValue;
-        if (first.#scale < other.#scale) {
-            // The scale of this is lower
-            diffScale = other.#scale - first.#scale;
-            // multiple this unScaledValue to compare in the same scale
-            unscaledValue = first.#intVal
-                .multiply(Integer.fromNumber(Math.pow(10, diffScale)))
-                .add(other.#intVal);
-            return new BigDecimal(unscaledValue, other.#scale);
+        if (this.#scale < other.#scale) {
+            const diffScale = other.#scale - this.#scale;
+            return new BigDecimal(
+                operation(
+                    this.#intVal.multiply(
+                        Integer.fromNumber(Math.pow(10, diffScale)),
+                    ),
+                    other.#intVal,
+                ),
+                other.#scale,
+            );
         }
-        // The scale of this is higher
-        diffScale = first.#scale - other.#scale;
-        // multiple this unScaledValue to compare in the same scale
-        unscaledValue = first.#intVal.add(
-            other.#intVal.multiply(Integer.fromNumber(Math.pow(10, diffScale))),
+        const diffScale = this.#scale - other.#scale;
+        return new BigDecimal(
+            operation(
+                this.#intVal,
+                other.#intVal.multiply(
+                    Integer.fromNumber(Math.pow(10, diffScale)),
+                ),
+            ),
+            this.#scale,
         );
-        return new BigDecimal(unscaledValue, first.#scale);
     }
 
     /**
