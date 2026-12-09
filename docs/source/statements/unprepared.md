@@ -22,7 +22,7 @@ Here you can find for each CQL type, what JS values can be used to represent giv
     Please note that when using type guessing all the strings will be encoded with utf-8 encoding.
 - BigInt, Counter:
   - [Long](https://www.npmjs.com/package/long) class
-  <!-- Internal note. BigInt is not guess into any type. Maybe add guessing for that? -->
+  - A JS BigInt is not guessed as bigint. See Varint.
 - Boolean:
   - [boolean](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Boolean)
 - Blob:
@@ -55,7 +55,10 @@ Here you can find for each CQL type, what JS values can be used to represent giv
 - Tuple:
   - Tuple class (class exposed by this driver)
 - Varint:
-  - Integer class (class exposed by this driver)
+  - It's not possible to guess this type.
+    A JS [BigInt](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt)
+    stands for both CQL bigint and varint, so any guess would be wrong for one of them.
+    Use a type hint or a prepared statement.
 
 ## Type hints
 
