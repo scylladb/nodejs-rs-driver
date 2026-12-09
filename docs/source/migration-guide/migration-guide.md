@@ -173,6 +173,16 @@ A CQL varint is always a native `BigInt`:
 
 - The constructor takes a `BigInt` or a `number`, not an `Integer`.
   A `number` is truncated to an integer. NaN and the infinities give `0`.
+- `BigDecimal.fromString` reads an exponent. `"1e5"` is 100000 and `"1.5E+3"` is 1500.
+  Before, `"1e5"` gave `1` and `"1.5E+3"` gave `0.0015`.
+  The exponent goes into the scale, as in Java: `"1e5"` has the unscaled value `1` and the scale `-5`.
+- `BigDecimal.fromNumber` is exact for a number with an exponent in its text, such as `1e21` or `5e-324`.
+  Before, `1e21` gave `1`, and `5e-324` could not keep its value.
+  The scale is now the one of the shortest text of the number: `1e-7` has the scale `7`, not `20`.
+  The value is the same, but the bytes written to the database differ.
+  This also applies to a `number` bound to a `decimal` parameter.
+- `toString()` and `toNumber()` give the right result for a negative scale. Before, `5` with the
+  scale `-3` gave `"5."` and `5`, and now it gives `"5000"` and `5000`.
 - `add`, `subtract`, `compare`, `equals` and `greaterThan` give the right result when the scales
   differ by 23 or more. Before, they gave a wrong result.
 - `toString()` and `toJSON()` return for any size of the unscaled value. Before, they never returned
