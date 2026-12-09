@@ -224,4 +224,28 @@ describe("InetAddress", function () {
             );
         });
     });
+    describe("#toString() zero-run compression", function () {
+        const fromGroups = (groups) => {
+            const buffer = Buffer.alloc(16);
+            groups.forEach((g, i) => buffer.writeUInt16BE(g, i * 2));
+            return new InetAddress(buffer);
+        };
+        // [groups, string that toString returns today]
+        const cases = [
+            // The stale start of a shorter run makes a later "run" longer.
+            [[0, 0, 1, 0, 1, 1, 1, 1], "0:0:1::1:1"],
+            [[0x2001, 0, 0, 1, 0, 1, 1, 1], "2001:0:0:1::1"],
+            // A longer run at the end drops the groups before it.
+            [[0, 1, 0, 1, 0, 0, 0, 0], "0:1::"],
+            // Among equal runs, the last one is chosen.
+            [[1, 0, 0, 1, 0, 0, 1, 1], "1:0:0:1::1"],
+            // A single zero group is shortened.
+            [[1, 1, 1, 1, 1, 0, 1, 0], "1:1:1:1:1::1:0"],
+        ];
+        for (const [groups, wrong] of cases) {
+            it(`should currently print ${wrong}`, function () {
+                assert.strictEqual(fromGroups(groups).toString(), wrong);
+            });
+        }
+    });
 });
