@@ -77,6 +77,10 @@ runs:
         # /usr/lib/jvm, rather than the one installed above.
         CUSTOM_JAVA_HOME: ${{ steps.java.outputs.path }}
         SCYLLA_ARCH: ${{ inputs.scylla-arch }}
+        # "-" makes bin/cassandra skip its search for libjemalloc. That search runs `find`
+        # over /usr/lib and /usr/local/lib. On a fresh runner it takes up to a minute,
+        # which is as long as CCM waits for the node. Left empty on Scylla.
+        CASSANDRA_LIBJEMALLOC: ${{ inputs.server == 'cassandra' && '-' || '' }}
       shell: bash
       run: npm run integration
     - name: Run integration tests on ${{ inputs.server }} with expose-gc
@@ -85,5 +89,6 @@ runs:
         CCM_PATH: "./scylla-ccm"
         CUSTOM_JAVA_HOME: ${{ steps.java.outputs.path }}
         SCYLLA_ARCH: ${{ inputs.scylla-arch }}
+        CASSANDRA_LIBJEMALLOC: ${{ inputs.server == 'cassandra' && '-' || '' }}
       shell: bash
       run: npm run integration-gc
