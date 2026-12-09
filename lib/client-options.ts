@@ -658,11 +658,14 @@ class SslOptions {
      * pfx is an alternative to providing key and cert individually.
      * PFX is usually encrypted, if it is, passphrase will be used to decrypt it.
      *
+     * Must be a `Buffer` with the bytes of the file, for example `fs.readFileSync(path)`.
+     * A string throws a `TypeError`.
+     *
      * Only a single cert chain is currently supported by the driver.
      *
      * This is equivalent to setting both `cert` and `key` fields
      */
-    pfx?: string | Buffer;
+    pfx?: Buffer;
 
     /**
      * Optionally affect the OpenSSL protocol behavior, which is not usually necessary.
@@ -1198,6 +1201,14 @@ function convertTlsVersion(value: SecureVersion): rust.TlsVersion {
 }
 
 /**
+ * A field is present when it is neither undefined nor null.
+ * This is how the Rust layer decides that a field is set.
+ */
+function isPresent(value: unknown): boolean {
+    return value !== undefined && value !== null;
+}
+
+/**
  * Normalizes SSL options to be passed to the Rust layer.
  * The SslOptions class can have values as multiple types,
  * while the Rust code expects a specific format.
@@ -1235,6 +1246,14 @@ function normalizeSslOptions(
 
     if (normalized.key) {
         normalized.key = normalizeKey(normalized.key, "key");
+    }
+
+    // A string cannot hold the bytes of a PFX: Node encodes it as UTF-8 before
+    // parsing, so no string form of a DER file loads.
+    if (isPresent(normalized.pfx) && !Buffer.isBuffer(normalized.pfx)) {
+        throw new TypeError(
+            `Unexpected type for pfx. Expected to be a buffer, got ${typeof normalized.pfx}`,
+        );
     }
 
     if (normalized.pfx) {

@@ -42,4 +42,19 @@ describe("sslOptions.pfx", function () {
         assert.match(err.message, /PKCS12/);
         assert.match(err.message, /asn1 encoding routines/);
     });
+
+    [
+        ["a string", "not a buffer"],
+        ["an empty string", ""],
+        ["an array", [pfx]],
+        ["a number", 7],
+    ].forEach(([name, value]) => {
+        it(`rejects ${name} with a TypeError`, function () {
+            assert.throws(
+                () => newClient({ pfx: value }),
+                TypeError,
+                /Unexpected type for pfx/,
+            );
+        });
+    });
 });

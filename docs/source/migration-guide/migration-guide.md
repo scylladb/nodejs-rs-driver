@@ -131,6 +131,13 @@ The following options' default values have changed:
 With the update of encoding options, we encourage usage of the builtin types.
 The ability to use the driver with types is kept as a legacy option, and may be removed in the future.
 
+The following option accepts fewer types:
+
+- `sslOptions.pfx`: Now accepts only a `Buffer`. A string, or an array as `tls.ConnectionOptions` allows,
+  throws a `TypeError`. A string cannot carry a PFX on the Node versions that this driver
+  supports (20 and later), because Node encodes it as UTF-8 and a PFX is binary.
+  Read the file without an encoding: `fs.readFileSync("client.p12")`.
+
 The following option is new, with no `cassandra-driver` equivalent:
 
 - `protocolOptions.autoAwaitSchemaAgreement`: determines whether the driver automatically waits
