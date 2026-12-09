@@ -188,37 +188,50 @@ describe("InetAddress", function () {
             assert.throws(function () {
                 InetAddress.fromString(" ::a:11");
             }, TypeError);
+            // The character pattern rejects a zone id.
+            assert.throws(function () {
+                InetAddress.fromString("fe80::1%eth0");
+            }, TypeError);
         });
-        it("should accept malformed IPv6 strings (current behavior)", function () {
-            // BUG (#676): the strings below are not valid IPv6 addresses, but they are accepted.
-            // The result of a short address contains uninitialized bytes, so only its length is checked.
-            ["1:2:3", "1:2:3:4"].forEach(function (address) {
-                assert.strictEqual(InetAddress.fromString(address).length, 16);
-            });
+        it("should throw TypeError for malformed IPv6 strings", function () {
             [
-                ["1::2::3", "00010000000000000000000200000003"],
-                ["1:::2", "00010000000000000000000000000002"],
-                ["1:2:3:4:5:6:7:8::", "00010002000300040005000600070008"],
-                [":1:2:3:4:5:6:7", "00000001000200030004000500060007"],
-                ["1:2:3:4:5:6:7:", "00010002000300040005000600070000"],
-                ["::ffff:1.2.3", "000000000000000000000000ffff0001"],
-                ["::ffff:256.1.1.1", "000000000000000000000000ffff0256"],
+                "1:2:3",
+                "1:2:3:4",
+                "1::2::3",
+                "1:::2",
+                "1:2:3:4:5:6:7:8::",
+                ":1:2:3:4:5:6:7",
+                "1:2:3:4:5:6:7:",
+                "::ffff:1.2.3",
+                "::ffff:256.1.1.1",
+                "1:2:3:4:5:6:7:8:9",
+                "12345::1",
+                "1:2:3:4:5:6:7:1.2.3.4",
+            ].forEach(function (address) {
+                assert.throws(
+                    function () {
+                        InetAddress.fromString(address);
+                    },
+                    TypeError,
+                    "Value could not be parsed as InetAddress",
+                );
+            });
+        });
+        it("should parse the boundary forms of IPv6 addresses", function () {
+            [
+                ["::", "00000000000000000000000000000000"],
+                ["::1", "00000000000000000000000000000001"],
+                ["1::", "00010000000000000000000000000000"],
+                ["1:2:3:4:5:6:7:8", "00010002000300040005000600070008"],
+                ["1:2:3:4:5:6:7::", "00010002000300040005000600070000"],
+                ["::2:3:4:5:6:7:8", "00000002000300040005000600070008"],
+                ["ABCD::EF", "abcd00000000000000000000000000ef"],
             ].forEach(function (item) {
                 assert.strictEqual(
                     InetAddress.fromString(item[0]).toString("hex"),
                     item[1],
                 );
             });
-        });
-        it("should throw a RangeError for some malformed IPv6 strings (current behavior)", function () {
-            // BUG (#676): the error is not a TypeError.
-            ["1:2:3:4:5:6:7:8:9", "12345::1", "1:2:3:4:5:6:7:1.2.3.4"].forEach(
-                function (address) {
-                    assert.throws(function () {
-                        InetAddress.fromString(address);
-                    }, RangeError);
-                },
-            );
         });
     });
     describe("setters", function () {
