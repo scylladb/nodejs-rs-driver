@@ -78,20 +78,18 @@ describe("Row", function () {
             { name: "cid", type: { code: dataTypes.uuid } },
             { name: "ctid", type: { code: dataTypes.timeuuid } },
             { name: "clong", type: { code: dataTypes.bigint } },
-            { name: "cvarint", type: { code: dataTypes.varint } },
         ];
         let rowValues = [
             types.Uuid.random(),
             types.TimeUuid.now(),
             types.Long.fromNumber(1000),
-            types.Integer.fromNumber(22),
         ];
         row = new types.Row(columns);
         for (i = 0; i < columns.length; i++) {
             row[columns[i].name] = rowValues[i];
         }
         let expected = util.format(
-            '{"cid":"%s","ctid":"%s","clong":"1000","cvarint":"22"}',
+            '{"cid":"%s","ctid":"%s","clong":"1000"}',
             rowValues[0].toString(),
             rowValues[1].toString(),
         );
@@ -182,6 +180,57 @@ describe("types", function () {
                     );
                 },
             );
+        });
+    });
+    describe("varint as BigInt", function () {
+        const Encoder = require("../../lib/encoder");
+        const encoder = new Encoder(4, {
+            encoding: { useBigIntAsVarint: true },
+        });
+        const varint = { code: types.dataTypes.varint };
+
+        const values = [
+            // hex value                      |      string varint
+            ["02000001", "33554433"],
+            ["02000000", "33554432"],
+            ["1111111111111111", "1229782938247303441"],
+            ["01", "1"],
+            ["0400", "1024"],
+            ["7fffffff", "2147483647"],
+            ["02000000000001", "562949953421313"],
+            ["ff", "-1"],
+            ["ff01", "-255"],
+            ["faa8c4", "-350012"],
+            ["eb233d9f", "-350012001"],
+            ["f7d9c411c4", "-35001200188"],
+            ["f0bdc0", "-1000000"],
+            ["ff172b5aeff4", "-1000000000012"],
+            ["9c", "-100"],
+            ["c31e", "-15586"],
+            ["00c31e", "49950"],
+            ["0500e3c2cef9eaaab3", "92297829382473034419"],
+            ["033171cbe0fac2d665b78d4e", "988229782938247303441911118"],
+            ["fcce8e341f053d299a4872b2", "-988229782938247303441911118"],
+            [
+                "00b70cefb9c19c9c5112972fd01a4e676d",
+                "243315893003967298069149506221212854125",
+            ],
+            ["00ba0cef", "12193007"],
+            ["00ffffffff", "4294967295"],
+        ];
+
+        it("should decode from buffer", function () {
+            values.forEach(function (item) {
+                const buffer = utils.allocBufferFromString(item[0], "hex");
+                const value = encoder.decode(buffer, varint);
+                assert.strictEqual(value.toString(), item[1]);
+            });
+        });
+        it("should encode to buffer", function () {
+            values.forEach(function (item) {
+                const buffer = encoder.encode(BigInt(item[1]), varint);
+                assert.strictEqual(buffer.toString("hex"), item[0]);
+            });
         });
     });
     describe("Integer", function () {

@@ -124,6 +124,16 @@ describe("Decoding of varint and decimal values", function () {
             }
         });
 
+        it("encodes the values as the shortest bytes", function () {
+            for (const [bytes, normalized, value] of cases) {
+                assert.strictEqual(
+                    bigIntEncoder.encode(value, varint).toString("hex"),
+                    normalized,
+                    bytes,
+                );
+            }
+        });
+
         it("decodes varint values as Integer", function () {
             for (const [bytes, normalized, value] of cases) {
                 const decoded = integerEncoder.decode(hex(bytes), varint);

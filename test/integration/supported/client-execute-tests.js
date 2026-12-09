@@ -27,7 +27,7 @@ describe("Client @SERVER_API", function () {
         const setupInfo = helper.setup(1, {
             keyspace: keyspace,
             clientOptions: {
-                encoding: { useBigIntAsLong: false, useBigIntAsVarint: false },
+                encoding: { useBigIntAsLong: false },
             },
             queries: [helper.createTableCql(table)],
             ccmOptions: { yaml: ["batch_size_warn_threshold_in_kb:5"] },
@@ -1981,7 +1981,8 @@ describe("Client @SERVER_API", function () {
                         id: types.Uuid.random(),
                         tid: types.TimeUuid.now(),
                         dec: new types.BigDecimal(113, 2),
-                        vi: types.Integer.fromString("903234243231132008846"),
+                        // A BigInt cannot go through JSON.stringify.
+                        vi: "903234243231132008846",
                         bi: types.Long.fromString("2305843009213694123"),
                         ip: types.InetAddress.fromString("12.10.126.11"),
                         tup: new types.Tuple(1, 300),
