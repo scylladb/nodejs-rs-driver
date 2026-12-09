@@ -73,6 +73,7 @@ describe("Client#stream() backpressure", function () {
     for (const [name, options] of [
         ["unset", {}],
         ["false", { autoPage: false }],
+        ["true", { autoPage: true }],
     ]) {
         it(`does not fetch more pages while paused, autoPage ${name}`, async function () {
             const { client, fetchedPages } = makeClient();
@@ -87,17 +88,20 @@ describe("Client#stream() backpressure", function () {
         });
     }
 
-    it("fetches every page while paused, autoPage true", async function () {
+    it("fetches more pages after the consumer drained the stream, autoPage true", async function () {
         const { client, fetchedPages } = makeClient();
         const stream = client.stream("SELECT * FROM t", [], {
             prepare: true,
             autoPage: true,
         });
         await settle();
+        assert.strictEqual(fetchedPages(), 1);
 
-        // This assertion pins the wrong behavior. A later commit flips it.
-        assert.strictEqual(fetchedPages(), PAGES);
-        assert.ok(stream.buffer.length > ROWS_PER_PAGE * (PAGES - 2));
+        for (let i = 0; i < ROWS_PER_PAGE; i++) {
+            stream.read();
+        }
+        await settle();
+        assert.strictEqual(fetchedPages(), 2);
     });
 
     for (const autoPage of [undefined, false, true]) {
