@@ -312,4 +312,30 @@ describe("BigDecimal", function () {
             assert.strictEqual(new BigDecimal(BigInt(5), -3).toNumber(), 5000);
         });
     });
+    describe("fromString() with an exponent or a radix prefix", function () {
+        // TODO: BigInt reads a radix prefix, so the scale of a BigDecimal
+        // (base 10) is wrong. A valid exponent is not read. Issue 690.
+        it("gives a wrong value for a radix prefix", function () {
+            const text = (s) => BigDecimal.fromString(s).toString();
+            assert.strictEqual(text("0x10"), "16");
+            assert.strictEqual(text("0x1.8"), "2.4");
+            assert.strictEqual(text("0b1"), "1");
+            assert.strictEqual(text("0o7"), "7");
+        });
+        it("throws a SyntaxError for an exponent", function () {
+            for (const text of ["1E-3", ".5e1", "1e+0", "-0e5"]) {
+                assert.throws(() => BigDecimal.fromString(text), SyntaxError);
+            }
+        });
+        it("fromNumber throws a SyntaxError for the largest and smallest numbers", function () {
+            for (const n of [Number.MAX_VALUE, -Number.MAX_VALUE]) {
+                assert.throws(() => BigDecimal.fromNumber(n), SyntaxError);
+            }
+            // The value is lost: toFixed(20) cuts it.
+            assert.strictEqual(
+                BigDecimal.fromNumber(Number.MIN_VALUE).toString(),
+                "0.00000000000000000000",
+            );
+        });
+    });
 });
