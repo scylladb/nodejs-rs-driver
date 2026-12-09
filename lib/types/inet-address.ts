@@ -1,3 +1,4 @@
+import net = require("net");
 import utils = require("../utils");
 
 /** @module types */
@@ -86,22 +87,20 @@ class InetAddress {
             parts = value.split(".").map((v, _) => Number(v));
             return new InetAddress(utils.allocBufferFromArray(parts));
         }
-        if (!ipv6Pattern.test(value)) {
+        // The pattern is stricter than net.isIPv6: it rejects a zone id, such as "%eth0".
+        // net.isIPv6 checks the structure: the group count, "::", the group length and the IPv4 tail.
+        // Node has no public API that returns the bytes of an address, so the bytes are written below.
+        if (!ipv6Pattern.test(value) || !net.isIPv6(value)) {
             throw new TypeError(
                 `Value could not be parsed as InetAddress: ${value}`,
             );
         }
         parts = value.split(":");
-        if (parts.length < 3) {
-            throw new TypeError(
-                `Value could not be parsed as InetAddress: ${value}`,
-            );
-        }
         const buffer = utils.allocBufferUnsafe(16);
         let filling = 8 - parts.length + 1;
         let applied = false;
         let offset = 0;
-        const embeddedIp4 = ipv4Pattern.test(parts[parts.length - 1]);
+        const embeddedIp4 = net.isIPv4(parts[parts.length - 1]);
         if (embeddedIp4) {
             // Its IPv6 address with an embedded IPv4 address:
             // subtract 1 from the potential empty filling as ip4 contains 4 bytes instead of 2 of a ipv6 section
