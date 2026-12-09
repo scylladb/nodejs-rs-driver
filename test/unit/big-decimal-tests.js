@@ -212,4 +212,45 @@ describe("BigDecimal", function () {
             );
         });
     });
+    // These tests pass with the Integer code too. They show that the results
+    // do not change when the unscaled value becomes a bigint.
+    describe("large values", function () {
+        const big = 2n ** 1024n;
+        const integerOf = (n) => Integer.fromString(n.toString());
+
+        it("fromString reads a text of 309 digits or more", function () {
+            // No toString here: it hangs with the Integer code (issue 688).
+            const digits = "1" + "0".repeat(400);
+            assert.ok(
+                BigDecimal.fromString(digits).equals(
+                    new BigDecimal(Integer.fromString(digits), 0),
+                ),
+            );
+            assert.ok(
+                BigDecimal.fromString("-" + digits + ".5").equals(
+                    new BigDecimal(Integer.fromString("-" + digits + "5"), 1),
+                ),
+            );
+        });
+        it("round-trips through a buffer", function () {
+            for (const n of [big, -big, big - 1n, -big - 1n, 0n, -1n]) {
+                const value = new BigDecimal(integerOf(n), 7);
+                const buffer = BigDecimal.toBuffer(value);
+                assert.strictEqual(buffer.readInt32BE(0), 7);
+                assert.ok(BigDecimal.fromBuffer(buffer).equals(value));
+            }
+        });
+    });
+    describe("number unscaled values", function () {
+        it("truncates a number, and turns NaN and infinities into 0", function () {
+            const text = (n) => new BigDecimal(n, 0).toString();
+            assert.strictEqual(text(1.9), "1");
+            assert.strictEqual(text(-1.9), "-1");
+            assert.strictEqual(text(-0), "0");
+            assert.strictEqual(text(NaN), "0");
+            assert.strictEqual(text(Infinity), "0");
+            assert.strictEqual(text(-Infinity), "0");
+            assert.strictEqual(text(2 ** 70), (2n ** 70n).toString());
+        });
+    });
 });
