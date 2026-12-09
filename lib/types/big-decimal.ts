@@ -261,6 +261,12 @@ class BigDecimal {
         if (this.#scale === 0) {
             return intString;
         }
+        if (this.#scale < 0) {
+            // The value is the unscaled value times 10 to the power of -scale.
+            return this.#intVal === bigIntZero
+                ? intString
+                : intString + utils.stringRepeat("0", -this.#scale);
+        }
         let signSymbol = "";
         if (intString.charAt(0) === "-") {
             signSymbol = "-";
