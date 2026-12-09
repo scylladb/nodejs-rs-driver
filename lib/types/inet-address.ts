@@ -174,8 +174,9 @@ class InetAddress {
      *
      * For v6 IP addresses, a string in the form of x:x:x:x:x:x:x:x is returned, where the 'x's are the hexadecimal
      * values of the eight 16-bit pieces of the address, according to rfc5952.
-     * In cases where there is more than one field of only zeros, it can be shortened. For example, 2001:0db8:0:0:0:1:0:1
-     * will be expressed as 2001:0db8::1:0:1.
+     * The longest run of two or more fields of only zeros is shortened to "::". If there are several runs of the same
+     * length, the first one is shortened. A single field of zeros is not shortened. For example, 2001:0db8:0:0:0:1:0:1
+     * will be expressed as 2001:db8::1:0:1.
      */
     toString(encoding?: string): string {
         if (encoding === "hex") {
@@ -185,56 +186,48 @@ class InetAddress {
         if (this.buffer.length === 4) {
             return this.buffer.join(".");
         }
-        let start = -1;
-        const longest = { length: 0, start: -1 };
-        function checkLongest(i: number) {
-            if (start >= 0) {
-                // close the group
-                const length = i - start;
-                if (length > longest.length) {
-                    longest.length = length;
-                    longest.start = start;
-                    start = -1;
-                }
-            }
-        }
-        // get the longest 16-bit group of zeros
-        for (let i = 0; i < this.buffer.length; i = i + 2) {
-            if (this.buffer[i] === 0 && this.buffer[i + 1] === 0) {
-                // its a group of zeros
-                if (start < 0) {
-                    start = i;
-                }
-
-                // at the end of the buffer, make a final call to checkLongest.
-                if (i === this.buffer.length - 2) {
-                    checkLongest(i + 2);
+        // Find the first longest run of zero groups. Offsets are in bytes.
+        let longestStart = -1;
+        let longestLength = 0;
+        let runStart = -1;
+        // The loop goes one step past the end, to close a run at the end.
+        for (let i = 0; i <= this.buffer.length; i += 2) {
+            if (
+                i < this.buffer.length &&
+                this.buffer[i] === 0 &&
+                this.buffer[i + 1] === 0
+            ) {
+                if (runStart < 0) {
+                    runStart = i;
                 }
                 continue;
             }
-            // its a group of non-zeros
-            checkLongest(i);
+            if (runStart >= 0) {
+                if (i - runStart > longestLength) {
+                    longestLength = i - runStart;
+                    longestStart = runStart;
+                }
+                runStart = -1;
+            }
+        }
+        // rfc5952 section 4.2.2: a single zero group is not shortened.
+        if (longestLength < 4) {
+            longestStart = -1;
         }
 
         let address = "";
-        for (let h = 0; h < this.buffer.length; h = h + 2) {
-            if (h === longest.start) {
-                address += ":";
+        for (let h = 0; h < this.buffer.length; h += 2) {
+            if (h === longestStart) {
+                address += "::";
+                h += longestLength - 2;
                 continue;
             }
-            if (h < longest.start + longest.length && h > longest.start) {
-                // its a group of zeros
-                continue;
-            }
-            if (address.length > 0) {
+            if (address.length > 0 && !address.endsWith(":")) {
                 address += ":";
             }
             address += ((this.buffer[h] << 8) | this.buffer[h + 1]).toString(
                 16,
             );
-        }
-        if (address.charAt(address.length - 1) === ":") {
-            address += ":";
         }
         return address;
     }
