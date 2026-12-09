@@ -358,9 +358,11 @@ fn apply_common_options<K: SessionBuilderKindSupportsKnownNodes>(
         }
         (None, None) => (),
         (Some(_), None) | (None, Some(_)) => {
-            unreachable!(
-                "There is a check in JS Client constructor that should have prevented only one credential passed"
-            )
+            // JS validation prevents this. A panic would abort the whole process,
+            // so we return an error instead.
+            return Err(ConvertedError::from(make_js_error(
+                "Both username and password must be provided",
+            )));
         }
     }
 

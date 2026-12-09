@@ -161,6 +161,14 @@ The following option is new, with no `cassandra-driver` equivalent:
 This driver throws a `TypeError` from the `Client` constructor when both are set.
 Set only one of them.
 
+### `PlainTextAuthProvider` needs a username and a password
+
+`cassandra-driver` accepts a `PlainTextAuthProvider` with an unset username
+and password, and connects to a cluster without authentication.
+This driver throws a `TypeError` from the `Client` constructor when the
+username or the password is not a string.
+A client that does not need authentication can leave out `authProvider`.
+
 ## Client internal members
 
 In the `cassandra-driver`, several `Client` members were accessible at runtime
