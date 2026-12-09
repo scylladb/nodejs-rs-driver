@@ -32,15 +32,37 @@ async function connectError(sslOptions) {
 }
 
 describe("sslOptions.pfx", function () {
-    it("fails to parse a valid PFX Buffer", async function () {
+    it("loads a valid PFX Buffer", async function () {
         const err = await connectError({
             pfx,
             passphrase: "secret",
             rejectUnauthorized: false,
         });
-        // The bytes are corrupted on their way to Rust, so OpenSSL rejects the PFX.
-        assert.match(err.message, /PKCS12/);
-        assert.match(err.message, /asn1 encoding routines/);
+        // The PFX parses, so connect() fails only because nothing listens.
+        assert.match(err.message, /Connection refused/);
+        assert.notMatch(err.message, /PKCS12|asn1/i);
+    });
+
+    it("reports a wrong passphrase", async function () {
+        const err = await connectError({
+            pfx,
+            passphrase: "wrong",
+            rejectUnauthorized: false,
+        });
+        // OpenSSL had to read the DER to find that the MAC does not match.
+        assert.match(err.message, /mac verify failure|PKCS12/i);
+        assert.notMatch(err.message, /asn1 encoding routines/);
+    });
+
+    it("rejects a passphrase with a NUL character", async function () {
+        // Before the check, this made rust-openssl panic, and the panic aborted the
+        // whole process. If that comes back, this test run stops.
+        const err = await connectError({
+            pfx,
+            passphrase: "a\u0000b",
+            rejectUnauthorized: false,
+        });
+        assert.match(err.message, /must not contain a NUL character/);
     });
 
     [

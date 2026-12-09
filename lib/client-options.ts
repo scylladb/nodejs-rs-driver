@@ -1250,14 +1250,12 @@ function normalizeSslOptions(
 
     // A string cannot hold the bytes of a PFX: Node encodes it as UTF-8 before
     // parsing, so no string form of a DER file loads.
+    // The Buffer goes to Rust unchanged. Turning it into a string would
+    // re-encode every byte >= 0x80 as UTF-8.
     if (isPresent(normalized.pfx) && !Buffer.isBuffer(normalized.pfx)) {
         throw new TypeError(
             `Unexpected type for pfx. Expected to be a buffer, got ${typeof normalized.pfx}`,
         );
-    }
-
-    if (normalized.pfx) {
-        normalized.pfx = normalizeKey(normalized.pfx, "pfx");
     }
 
     if (normalized.minVersion) {
