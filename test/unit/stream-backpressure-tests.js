@@ -31,6 +31,7 @@ function makeClient(failOnPage) {
     });
     client.connected = true;
     let fetched = 0;
+    let executionOptions;
 
     const makePage = (page) => ({
         rows: Array.from({ length: ROWS_PER_PAGE }, (_, row) => ({
@@ -39,7 +40,8 @@ function makeClient(failOnPage) {
         })),
     });
 
-    client.rustyExecute = async () => {
+    client.rustyExecute = async (_query, _params, execOptions) => {
+        executionOptions = execOptions;
         fetched = 1;
         const first = new FakeResultSet(makePage(1), null, Buffer.from([1]));
         first.rawNextPageAsync = async () => {
@@ -56,7 +58,11 @@ function makeClient(failOnPage) {
         return first;
     };
 
-    return { client, fetchedPages: () => fetched };
+    return {
+        client,
+        fetchedPages: () => fetched,
+        executionOptions: () => executionOptions,
+    };
 }
 
 // The stub and the stream use only promises and process.nextTick. All of them run before
@@ -143,4 +149,46 @@ describe("Client#stream() backpressure", function () {
             assert.match(errors[0].message, /page failed/);
         });
     }
+
+    // JavaScript callers can put a function where the parameters or the options belong.
+    // The function is replaced by undefined, as in Client#eachRow(), so the execution gets no parameters ([]).
+    for (const [name, call] of [
+        ["parameters", (client, fn) => client.stream("SELECT * FROM t", fn)],
+        ["options", (client, fn) => client.stream("SELECT * FROM t", [], fn)],
+    ]) {
+        it(`ignores a function in the place of the ${name}`, async function () {
+            const { client } = makeClient();
+            const stubbed = client.rustyExecute;
+            let seenParams = "not called";
+            client.rustyExecute = (query, params, ...rest) => {
+                seenParams = params;
+                return stubbed(query, params, ...rest);
+            };
+            const stream = call(client, function notACallback() {});
+            let count = 0;
+            for await (const _row of stream) {
+                count++;
+            }
+
+            assert.deepStrictEqual(seenParams, []);
+            assert.strictEqual(count, PAGES * ROWS_PER_PAGE);
+        });
+    }
+
+    it("reads query options that are inherited from a prototype", async function () {
+        class InheritedOptions {
+            get prepare() {
+                return true;
+            }
+            get fetchSize() {
+                return 7;
+            }
+        }
+        const { client, executionOptions } = makeClient();
+        client.stream("SELECT * FROM t", [], new InheritedOptions());
+
+        // The first execution starts synchronously, so no waiting is needed.
+        assert.strictEqual(executionOptions().isPrepared(), true);
+        assert.strictEqual(executionOptions().getFetchSize(), 7);
+    });
 });
