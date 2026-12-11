@@ -201,6 +201,18 @@ The Apache `cassandra-driver` failed for these values.
 
 To store `null`, send `null`.
 
+## InetAddress string form
+
+`InetAddress.toString()` follows RFC 5952 for IPv6 addresses.
+So the text of some IPv6 addresses is different from the text that the
+Apache `cassandra-driver` gives for the same address.
+
+This also changes:
+- the result of `toJSON()`,
+- the keys of a decoded `map<inet, ...>`, when the `encoding.map` option is not set.
+
+To compare addresses, use `InetAddress.equals()`, not the strings.
+
 ## Subclassing driver base classes
 
 Some base classes that were constructor functions in the `cassandra-driver` are now
