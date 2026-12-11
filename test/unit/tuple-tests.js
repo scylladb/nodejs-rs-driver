@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("assert");
 const types = require("../../lib/types");
+const Encoder = require("../../lib/encoder");
 
 describe("Tuple", function () {
     const Tuple = types.Tuple;
@@ -26,6 +27,13 @@ describe("Tuple", function () {
             assert.strictEqual(
                 t.toString(),
                 "(" + id.toString() + "," + decimal.toString() + ",0)",
+            );
+        });
+        it("should write a null or undefined element as a string", function () {
+            assert.strictEqual(new Tuple(null, "x").toString(), "(null,x)");
+            assert.strictEqual(
+                new Tuple(undefined, "x").toString(),
+                "(undefined,x)",
             );
         });
     });
@@ -76,6 +84,31 @@ describe("Tuple", function () {
                 // The elements should be the same
                 assert.deepStrictEqual(tuple.elements, items);
             });
+        });
+    });
+
+    describe("decoded tuple #toString()", () => {
+        const encoder = new Encoder(4, {});
+        const typeInfo = {
+            code: types.dataTypes.tuple,
+            info: [
+                { code: types.dataTypes.int },
+                { code: types.dataTypes.text },
+            ],
+        };
+        it("should write a null element as null", () => {
+            // A null component has length -1.
+            const bytes = Buffer.from("ffffffff0000000178", "hex");
+            const tuple = encoder.decode(bytes, typeInfo);
+            assert.deepStrictEqual(tuple.elements, [null, "x"]);
+            assert.strictEqual(tuple.toString(), "(null,x)");
+        });
+        it("should write a missing element as undefined", () => {
+            // The bytes end after the first component, so the second is missing.
+            const bytes = Buffer.from("0000000400000005", "hex");
+            const tuple = encoder.decode(bytes, typeInfo);
+            assert.deepStrictEqual(tuple.elements, [5, undefined]);
+            assert.strictEqual(tuple.toString(), "(5,undefined)");
         });
     });
 });
