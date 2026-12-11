@@ -151,6 +151,29 @@ const cases = [
     ["bigint Long -1", "default", bigint, () => Long.NEG_ONE],
     ["bigint Long max", "default", bigint, () => Long.MAX_VALUE],
     ["bigint Long min", "default", bigint, () => Long.MIN_VALUE],
+    // The ends of the 64-bit range, as a number and as a string.
+    ["bigint Long number -2^63", "default", bigint, () => -(2 ** 63)],
+    ["bigint Long number 2^63 - 1024", "default", bigint, () => 2 ** 63 - 1024],
+    ["bigint Long string max", "default", bigint, () => "9223372036854775807"],
+    ["bigint Long string min", "default", bigint, () => "-9223372036854775808"],
+    [
+        "counter Long number -2^63",
+        "default",
+        t(dataTypes.counter),
+        () => -(2 ** 63),
+    ],
+    [
+        "bigint Long unsigned max signed",
+        "default",
+        bigint,
+        () => Long.fromString("9223372036854775807", true),
+    ],
+    [
+        "bigint Long unsigned 5",
+        "default",
+        bigint,
+        () => Long.fromNumber(5, true),
+    ],
     ["bigint Long number", "default", bigint, () => 7],
     ["bigint Long negative number", "default", bigint, () => -7],
     ["bigint Long string", "default", bigint, () => "123"],
@@ -171,6 +194,13 @@ const cases = [
     ["bigint BigInt -1", "bigint", bigint, () => -1n],
     ["bigint BigInt max", "bigint", bigint, () => 2n ** 63n - 1n],
     ["bigint BigInt min", "bigint", bigint, () => -(2n ** 63n)],
+    [
+        "counter BigInt max",
+        "bigint",
+        t(dataTypes.counter),
+        () => 2n ** 63n - 1n,
+    ],
+    ["counter BigInt min", "bigint", t(dataTypes.counter), () => -(2n ** 63n)],
     // TODO: the value keeps only its low 64 bits, so 2^64 + 5 becomes 5.
     // Reject a value out of range.
     ["bigint BigInt too large", "bigint", bigint, () => 2n ** 64n + 5n],
@@ -190,6 +220,9 @@ const cases = [
     ["timestamp recent", "default", timestamp, () => new Date(1700000000123)],
     ["timestamp max", "default", timestamp, () => new Date(8.64e15)],
     ["timestamp min", "default", timestamp, () => new Date(-8.64e15)],
+    ["timestamp number -2^63", "default", timestamp, () => -(2 ** 63)],
+    ["timestamp BigInt mode max", "bigint", timestamp, () => 2n ** 63n - 1n],
+    ["timestamp BigInt mode min", "bigint", timestamp, () => -(2n ** 63n)],
     ["timestamp number", "default", timestamp, () => 1234],
     ["timestamp string", "default", timestamp, () => "2020-01-01T00:00:00Z"],
     ["timestamp Long", "default", timestamp, () => Long.fromNumber(99)],
