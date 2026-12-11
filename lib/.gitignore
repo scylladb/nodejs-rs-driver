@@ -33,3 +33,5 @@ growable-buffer.js
 growable-buffer.d.ts
 rust-session.js
 rust-session.d.ts
+varint.js
+varint.d.ts

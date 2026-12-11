@@ -126,7 +126,8 @@ but the meaning of the option remains unchanged:
 The following options' default values have changed:
 
 - `encoding.useBigIntAsLong`: New default - `true` (previously - `false`),
-- `encoding.useBigIntAsVarint`: New default - `true` (previously - `false`)
+- `encoding.useBigIntAsVarint`: New default - `true` (previously - `false`).
+  This option is deprecated. Only `true` is supported: see [Integer removed](#integer-removed).
 
 With the update of encoding options, we encourage usage of the builtin types.
 The ability to use the driver with types is kept as a legacy option, and may be removed in the future.
@@ -153,6 +154,39 @@ The following option is new, with no `cassandra-driver` equivalent:
   allocates a new buffer for this request, and logs a warning once for each `Client`. Raise it if
   your params are often larger. See [Large params](../statements/parameterized-queries.md#large-params).
   Defaults to `65536` (64 KiB).
+
+## Integer removed
+
+The `Integer` class (`types.Integer`) was removed.
+A CQL varint is always a native `BigInt`:
+
+- `encoding.useBigIntAsVarint: false` throws a `TypeError` in `new Client()`.
+  Remove the option, or set it to `true`, which is the default.
+- A varint parameter can be a `BigInt` or a numeric string. A `number` and an `Integer` are not accepted.
+- A `BigInt` cannot go through `JSON.stringify`. A row with a varint column needs a `replacer`,
+  or a `BigInt.prototype.toJSON`, to be serialized.
+- Type guessing no longer finds varint. Pass a type hint, or use a prepared statement.
+  See [Unprepared statements](../statements/unprepared.md).
+- `CqlValue` in the TypeScript types no longer lists `Integer`.
+
+`BigDecimal` keeps its unscaled value as a `BigInt`:
+
+- The constructor takes a `BigInt` or a `number`, not an `Integer`.
+  A `number` is truncated to an integer. NaN and the infinities give `0`.
+- `BigDecimal.fromString` reads an exponent. `"1e5"` is 100000 and `"1.5E+3"` is 1500.
+  Before, `"1e5"` gave `1` and `"1.5E+3"` gave `0.0015`.
+  The exponent goes into the scale, as in Java: `"1e5"` has the unscaled value `1` and the scale `-5`.
+- `BigDecimal.fromNumber` is exact for a number with an exponent in its text, such as `1e21` or `5e-324`.
+  Before, `1e21` gave `1`, and `5e-324` could not keep its value.
+  The scale is now the one of the shortest text of the number: `1e-7` has the scale `7`, not `20`.
+  The value is the same, but the bytes written to the database differ.
+  This also applies to a `number` bound to a `decimal` parameter.
+- `toString()` and `toNumber()` give the right result for a negative scale. Before, `5` with the
+  scale `-3` gave `"5."` and `5`, and now it gives `"5000"` and `5000`.
+- `add`, `subtract`, `compare`, `equals` and `greaterThan` give the right result when the scales
+  differ by 23 or more. Before, they gave a wrong result.
+- `toString()` and `toJSON()` return for any size of the unscaled value. Before, they never returned
+  for a value of 2^1024 or more.
 
 ## Client internal members
 
