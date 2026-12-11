@@ -744,3 +744,24 @@ try {
 After `client.shutdown()`, the client receives no more log events.
 This includes the events that the driver emitted before the shutdown,
 but that did not reach the listener yet.
+
+## Mapper
+
+The mapper (`mapping` module) is not supported yet.
+The `cassandra-driver` mapper does not work with the table metadata of this driver.
+For example, these calls fail with a `TypeError`:
+
+- `ModelMapper.get()`, `find()`, `insert()`, `update()` and `remove()`,
+- `Mapper.batch()` with items that `ModelMapper.batching` built.
+  The `batching` methods themselves return an item without an error.
+
+`findAll()` and `mapWithQuery()` do not read table metadata, so they still work.
+Other known problems can give wrong results, not only errors.
+[Issue #262](https://github.com/scylladb/nodejs-rs-driver/issues/262) tracks all of them.
+
+Creating a `Mapper` emits a process warning.
+The warning appears once for each copy of the driver that a thread loads.
+A worker thread loads its own copy, so it warns on its own.
+The warning has the code `NODEJS_RS_DRIVER_MAPPER_UNSUPPORTED`.
+To hide it, start Node.js with `--disable-warning=NODEJS_RS_DRIVER_MAPPER_UNSUPPORTED`.
+Node.js 20.11, Node.js 21.3 and later support this option.
