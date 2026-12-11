@@ -304,22 +304,17 @@ class ResultSet {
     [asyncIteratorSymbol](): AsyncIterator<Row> {
         let index = 0;
         let pageState = this.rawPageState;
-        let rows = this.rows as Array<Row>;
+        let rows = (this.rows ?? []) as Array<Row>;
         const encoder = this.#encoder;
-
-        if (!rows || rows.length === 0) {
-            return {
-                next: () =>
-                    Promise.resolve({ done: true, value: undefined as never }),
-            };
-        }
 
         const self = this;
 
         // Async generators are not present in Node.js 8, implement it manually
         return {
             async next() {
-                if (index >= rows.length && pageState) {
+                // A page can be empty and still have a paging state.
+                // So fetch pages until one has rows or the paging state ends.
+                while (index >= rows.length && pageState) {
                     if (!self.rawNextPageAsync) {
                         throw new errors.DriverInternalError(
                             "Property rawNextPageAsync should be set when pageState is defined",
