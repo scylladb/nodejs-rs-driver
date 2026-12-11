@@ -46,8 +46,21 @@ export class ExecutionProfile {
      * @param name Name of the execution profile.
      * Use `'default'` to specify that the new instance should be the default {@link ExecutionProfile} if no
      * profile is specified in the execution.
-     * @param options Profile options, when any of the options is not specified the {@link Client} will the use
-     * the ones defined in the default profile. See {@link ClientOptions} for more details.
+     * @param options Profile options. A named profile holds only the options that you set in it.
+     * The default profile also gets `retry` and `loadBalancing` from `policies` when the {@link Client} is created.
+     * When an option is not specified, the {@link Client} uses the matching client option:
+     * - `consistency` and `serialConsistency` fall back to `queryOptions`.
+     * - `requestTimeout` falls back to the client `requestTimeout`.
+     * - `retry` and `loadBalancing` fall back to `policies.retry` and `policies.loadBalancing`.
+     *
+     * No option is inherited from the default profile into another profile. The default profile applies to an
+     * execution that selects no profile, selects the name `"default"`, or passes the default profile itself.
+     * This is the rule of the Rust Driver, and it differs from `cassandra-driver`,
+     * which copied the load-balancing policy of the default profile.
+     *
+     * The driver ignores `retry` and `loadBalancing` of a profile: it uses `policies.retry` and
+     * `policies.loadBalancing` of the client. Set these two options in `policies`.
+     * See {@link ClientOptions} for more details.
      */
     constructor(
         name: string,
@@ -113,15 +126,21 @@ export class ProfileManager {
         this.#profilesMap = {};
         this.#profiles.forEach((p) => {
             this.#profilesMap[p.name] = p;
-            // Set required properties
-            p.loadBalancing =
-                p.loadBalancing || this.#defaultProfile.loadBalancing;
-            // Using array indexOf is not very efficient (O(n)) but the amount of profiles should be limited
-            // and a handful of load-balancing policies (no hashcode for load-Balancing policies)
-            if (this.#loadBalancingPolicies.indexOf(p.loadBalancing!) === -1) {
-                this.#loadBalancingPolicies.push(p.loadBalancing!);
-            }
+            this.#addLoadBalancingPolicy(p.loadBalancing);
         });
+        // A named profile that sets no policy falls back to this one.
+        this.#addLoadBalancingPolicy(options.policies?.loadBalancing);
+    }
+
+    /**
+     * Collects a policy to initialize it once.
+     * Using array indexOf is not very efficient (O(n)) but the amount of profiles should be limited
+     * and a handful of load-balancing policies (no hashcode for load-Balancing policies)
+     */
+    #addLoadBalancingPolicy(policy: LoadBalancingPolicy | undefined): void {
+        if (policy && this.#loadBalancingPolicies.indexOf(policy) === -1) {
+            this.#loadBalancingPolicies.push(policy);
+        }
     }
 
     async init(client: Client, hosts: HostMap): Promise<void> {

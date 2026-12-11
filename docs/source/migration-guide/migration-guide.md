@@ -99,6 +99,25 @@ identifies the configured client timeout. A value of `0` disables the deadline.
 All three `requestTimeout` settings require an integer from `0` through
 `2147483647`; other values throw a `TypeError`.
 
+## Execution profiles
+
+A named profile takes only the options that you set in it. The `default` profile also gets `retry`
+and `loadBalancing` from `policies` when the client is created. An option that you leave out
+falls back to the client setting, not to the `default` profile:
+
+- `consistency` and `serialConsistency` fall back to `queryOptions`.
+- `requestTimeout` falls back to the client `requestTimeout`.
+- `retry` and `loadBalancing` fall back to `policies.retry` and `policies.loadBalancing`.
+
+The `default` profile applies to an execution that selects no profile, selects the name `"default"`,
+or passes the `default` profile itself. No other profile reads it. The `cassandra-driver`
+copied the load-balancing policy of the `default` profile into the other profiles. This driver
+does not. The Rust driver has the same rule: a profile never inherits from the session default.
+
+Today the driver ignores `retry` and `loadBalancing` in a profile and uses the client-level
+policies. Set these two options in `policies`.
+See [#713](https://github.com/scylladb/nodejs-rs-driver/issues/713).
+
 ## Client options
 
 The following options remain unchanged:
