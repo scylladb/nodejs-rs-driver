@@ -79,19 +79,11 @@ describe("encoder", function () {
                 dataTypes.uuid,
                 "Guess type for a string uuid value failed",
             );
-            assertGuessed(
-                types.Integer.fromNumber(1),
-                dataTypes.varint,
-                "Guess type for a varint value failed",
-            );
+            // A bigint stands for both bigint and varint. So it is not guessed.
+            assert.strictEqual(Encoder.guessDataType(BigInt(1)), null);
             assertGuessed(
                 types.BigDecimal.fromString("1.01"),
                 dataTypes.decimal,
-                "Guess type for a varint value failed",
-            );
-            assertGuessed(
-                types.Integer.fromBuffer(utils.allocBufferFromArray([0xff])),
-                dataTypes.varint,
                 "Guess type for a varint value failed",
             );
             assertGuessed(
@@ -310,21 +302,26 @@ describe("encoder", function () {
             assert.strictEqual(buffer.toString("hex"), "00000000000000ff");
         });
 
-        it("should encode String/Integer/Number as varint", function () {
+        it("should encode String/BigInt as varint", function () {
             const encoder = new Encoder(4, {});
-            let buffer = encoder.encode(
-                types.Integer.fromString("33554433"),
-                dataTypes.varint,
-            );
+            let buffer = encoder.encode(33554433n, dataTypes.varint);
             assert.strictEqual(buffer.toString("hex"), "02000001");
             buffer = encoder.encode("-150012", dataTypes.varint);
             assert.strictEqual(buffer.toString("hex"), "fdb604");
             buffer = encoder.encode("-1000000000012", dataTypes.varint);
             assert.strictEqual(buffer.toString("hex"), "ff172b5aeff4");
-            buffer = encoder.encode(-128, dataTypes.varint);
+            buffer = encoder.encode(-128n, dataTypes.varint);
             assert.strictEqual(buffer.toString("hex"), "80");
-            buffer = encoder.encode(-100, dataTypes.varint);
+            buffer = encoder.encode(-100n, dataTypes.varint);
             assert.strictEqual(buffer.toString("hex"), "9c");
+        });
+
+        it("should not encode a Number as varint", function () {
+            const encoder = new Encoder(4, {});
+            assert.throws(
+                () => encoder.encode(-128, dataTypes.varint),
+                TypeError,
+            );
         });
 
         it("should encode String/BigDecimal/Number as decimal", function () {

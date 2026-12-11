@@ -33,7 +33,7 @@ describe("Client @SERVER_API", function () {
         const setupInfo = helper.setup(3, {
             keyspace: commonKs,
             clientOptions: {
-                encoding: { useBigIntAsLong: false, useBigIntAsVarint: false },
+                encoding: { useBigIntAsLong: false },
             },
             queries: [
                 helper.createTableWithClusteringKeyCql(commonTable),
@@ -420,10 +420,8 @@ describe("Client @SERVER_API", function () {
                             100,
                             function (n, next) {
                                 const id = types.Uuid.random();
-                                let value = types.Integer.fromNumber(n * 999);
-                                value = value.multiply(
-                                    types.Integer.fromString("9999901443"),
-                                );
+                                let value =
+                                    BigInt(n * 999) * BigInt("9999901443");
                                 if (n % 2 === 0) {
                                     // as a string also
                                     value = value.toString();
@@ -630,7 +628,6 @@ describe("Client @SERVER_API", function () {
                 encoding: {
                     map: helper.Map,
                     useBigIntAsLong: false,
-                    useBigIntAsVarint: false,
                 },
             });
             const table = commonKs + "." + helper.getRandomName("table");
@@ -652,7 +649,7 @@ describe("Client @SERVER_API", function () {
                         [new Date(1413496543466), -2],
                         [new Date(), 1.1233799457550049],
                     ]),
-                    new MapPF([[types.Integer.fromString("100000001"), true]]),
+                    new MapPF([[BigInt("100000001"), true]]),
                     new MapPF([
                         [
                             types.TimeUuid.now(),
@@ -755,7 +752,6 @@ describe("Client @SERVER_API", function () {
                 encoding: {
                     set: helper.Set,
                     useBigIntAsLong: false,
-                    useBigIntAsVarint: false,
                 },
             });
             const table = commonKs + "." + helper.getRandomName("table");

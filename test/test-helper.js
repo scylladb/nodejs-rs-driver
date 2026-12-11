@@ -1704,11 +1704,7 @@ const dataProvider = [
             customTypeName: "vector",
             info: [{ code: types.dataTypes.varint }, 3],
         },
-        value: [
-            types.Integer.fromString("-1"),
-            types.Integer.fromString("0"),
-            types.Integer.fromString("12345678901234567890"),
-        ],
+        value: [-1n, 0n, 12345678901234567890n],
     },
     {
         subtypeString: "bigint",

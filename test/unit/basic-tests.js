@@ -78,20 +78,18 @@ describe("Row", function () {
             { name: "cid", type: { code: dataTypes.uuid } },
             { name: "ctid", type: { code: dataTypes.timeuuid } },
             { name: "clong", type: { code: dataTypes.bigint } },
-            { name: "cvarint", type: { code: dataTypes.varint } },
         ];
         let rowValues = [
             types.Uuid.random(),
             types.TimeUuid.now(),
             types.Long.fromNumber(1000),
-            types.Integer.fromNumber(22),
         ];
         row = new types.Row(columns);
         for (i = 0; i < columns.length; i++) {
             row[columns[i].name] = rowValues[i];
         }
         let expected = util.format(
-            '{"cid":"%s","ctid":"%s","clong":"1000","cvarint":"22"}',
+            '{"cid":"%s","ctid":"%s","clong":"1000"}',
             rowValues[0].toString(),
             rowValues[1].toString(),
         );
@@ -184,8 +182,10 @@ describe("types", function () {
             );
         });
     });
-    describe("Integer", function () {
-        const Integer = types.Integer;
+    describe("varint as BigInt", function () {
+        const Encoder = require("../../lib/encoder");
+        const encoder = new Encoder(4, {});
+        const varint = { code: types.dataTypes.varint };
 
         const values = [
             // hex value                      |      string varint
@@ -217,16 +217,16 @@ describe("types", function () {
             ["00ffffffff", "4294967295"],
         ];
 
-        it("should create from buffer", function () {
+        it("should decode from buffer", function () {
             values.forEach(function (item) {
                 const buffer = utils.allocBufferFromString(item[0], "hex");
-                const value = Integer.fromBuffer(buffer);
+                const value = encoder.decode(buffer, varint);
                 assert.strictEqual(value.toString(), item[1]);
             });
         });
-        it("should convert to buffer", function () {
+        it("should encode to buffer", function () {
             values.forEach(function (item) {
-                const buffer = Integer.toBuffer(Integer.fromString(item[1]));
+                const buffer = encoder.encode(BigInt(item[1]), varint);
                 assert.strictEqual(buffer.toString("hex"), item[0]);
             });
         });

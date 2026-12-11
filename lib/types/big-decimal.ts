@@ -1,6 +1,35 @@
-import Integer = require("./integer");
 import utils = require("../utils");
-import type { GrowableBuffer } from "../growable-buffer";
+import { GrowableBuffer } from "../growable-buffer";
+import { appendVarintAsBigInt, decodeVarintAsBigInt } from "../varint";
+
+// The code avoids BigInt literals (10n) and `**` on a BigInt: users of the shipped
+// `.ts` sources can have a TypeScript target that does not allow them.
+const bigIntZero = BigInt(0);
+const bigIntTen = BigInt(10);
+
+/**
+ * @returns 10 to the power of `exponent`, exactly. The exponent is a non-negative integer.
+ */
+function powerOfTen(exponent: number): bigint {
+    let result = BigInt(1);
+    let base = bigIntTen;
+    // Square and multiply: it needs about log2(exponent) steps.
+    for (let e = exponent; e > 0; e = Math.floor(e / 2)) {
+        if (e % 2 === 1) {
+            result *= base;
+        }
+        base *= base;
+    }
+    return result;
+}
+
+/**
+ * @returns The value times 10 to the power of `diffScale`.
+ * A zero stays zero, and it does not need the power, which can be very large.
+ */
+function rescale(value: bigint, diffScale: number): bigint {
+    return value === bigIntZero ? value : value * powerOfTen(diffScale);
+}
 
 /** @module types */
 
@@ -14,7 +43,7 @@ class BigDecimal {
     /**
      * @private
      */
-    #intVal: Integer;
+    #intVal: bigint;
     /**
      * @private
      */
@@ -22,7 +51,7 @@ class BigDecimal {
 
     /**
      * Constructs an immutable arbitrary-precision signed decimal number.
-     * A `BigDecimal` consists of an [arbitrary precision integer]{@link module:types~Integer}
+     * A `BigDecimal` consists of an arbitrary precision integer (a `bigint`)
      * *unscaled value* and a 32-bit integer *scale*. If zero
      * or positive, the scale is the number of digits to the right of the
      * decimal point. If negative, the unscaled value of the number is
@@ -31,11 +60,14 @@ class BigDecimal {
      * therefore (unscaledValue x 10^(-scale)).
      *
      * @param unscaledValue The integer part of the decimal.
+     *     A `number` is truncated to an integer. NaN and an infinity give 0.
      * @param scale The scale of the decimal.
      */
-    constructor(unscaledValue: Integer | number, scale: number) {
+    constructor(unscaledValue: bigint | number, scale: number) {
         if (typeof unscaledValue === "number") {
-            unscaledValue = Integer.fromNumber(unscaledValue);
+            unscaledValue = Number.isFinite(unscaledValue)
+                ? BigInt(Math.trunc(unscaledValue))
+                : bigIntZero;
         }
         this.#intVal = unscaledValue;
         this.#scale = scale;
@@ -60,7 +92,7 @@ class BigDecimal {
             );
         }
         const scale = buf.readInt32BE(0);
-        const unscaledValue = Integer.fromBuffer(buf.slice(4));
+        const unscaledValue = decodeVarintAsBigInt(buf.subarray(4));
         return new BigDecimal(unscaledValue, scale);
     }
 
@@ -68,9 +100,9 @@ class BigDecimal {
      * Returns a buffer representation composed of the scale as a BE int 32 and the unscaled value as a signed BE varint
      */
     static toBuffer(value: BigDecimal): Buffer {
-        const buf = utils.allocBufferUnsafe(BigDecimal.#byteLength(value));
-        BigDecimal.#writeUnchecked(value, buf, 0);
-        return buf;
+        const out = new GrowableBuffer(16);
+        const end = BigDecimal.appendTo(value, out, 0);
+        return Buffer.from(out.buffer.subarray(0, end));
     }
 
     /**
@@ -84,27 +116,9 @@ class BigDecimal {
         out: GrowableBuffer,
         start: number,
     ): number {
-        out.ensure(start, BigDecimal.#byteLength(value));
-        return BigDecimal.#writeUnchecked(value, out.buffer, start);
-    }
-
-    static #byteLength(value: BigDecimal): number {
-        return 4 + Integer.byteLength(value.#intVal);
-    }
-
-    /**
-     * Writes the scale and the unscaled value at `offset` in `buf`.
-     * It does not make room: `buf` must have room for them after `offset`.
-     * If it does not, Node throws a RangeError, or some bytes are lost without an error.
-     * @returns The offset after the bytes.
-     */
-    static #writeUnchecked(
-        value: BigDecimal,
-        buf: Buffer,
-        offset: number,
-    ): number {
-        buf.writeInt32BE(value.#scale, offset);
-        return Integer.writeUnchecked(value.#intVal, buf, offset + 4);
+        out.ensure(start, 4);
+        out.buffer.writeInt32BE(value.#scale, start);
+        return appendVarintAsBigInt(out, start + 4, value.#intVal);
     }
 
     /**
@@ -115,13 +129,18 @@ class BigDecimal {
             throw new TypeError("Invalid null or undefined value");
         }
         value = value.trim();
+        // An empty unscaled value ("." or only spaces) is an error, as it was with
+        // Integer.fromString. BigInt("") would give 0.
+        if (value === "" || value === ".") {
+            throw new TypeError("number format error: empty string");
+        }
         const scaleIndex = value.indexOf(".");
         let scale = 0;
         if (scaleIndex >= 0) {
             scale = value.length - 1 - scaleIndex;
             value = value.substr(0, scaleIndex) + value.substr(scaleIndex + 1);
         }
-        return new BigDecimal(Integer.fromString(value), scale);
+        return new BigDecimal(BigInt(value), scale);
     }
 
     /**
@@ -129,7 +148,7 @@ class BigDecimal {
      */
     static fromNumber(value: number): BigDecimal {
         if (isNaN(value)) {
-            return new BigDecimal(Integer.ZERO, 0);
+            return new BigDecimal(bigIntZero, 0);
         }
         let textValue = value.toString();
         if (textValue.indexOf("e") >= 0) {
@@ -156,7 +175,7 @@ class BigDecimal {
 
     /**
      * Compares this BigDecimal with the given one.
-     * @param other Integer to compare against.
+     * @param other The BigDecimal to compare against.
      * @return 0 if they are the same, 1 if the this is greater, and -1
      *     if the given one is greater.
      */
@@ -177,31 +196,7 @@ class BigDecimal {
      * @return The BigDecimal result.
      */
     subtract(other: BigDecimal): BigDecimal {
-        const first = this;
-        if (first.#scale === other.#scale) {
-            return new BigDecimal(
-                first.#intVal.subtract(other.#intVal),
-                first.#scale,
-            );
-        }
-        let diffScale;
-        let unscaledValue;
-        if (first.#scale < other.#scale) {
-            // The scale of this is lower
-            diffScale = other.#scale - first.#scale;
-            // multiple this unScaledValue to compare in the same scale
-            unscaledValue = first.#intVal
-                .multiply(Integer.fromNumber(Math.pow(10, diffScale)))
-                .subtract(other.#intVal);
-            return new BigDecimal(unscaledValue, other.#scale);
-        }
-        // The scale of this is higher
-        diffScale = first.#scale - other.#scale;
-        // multiple this unScaledValue to compare in the same scale
-        unscaledValue = first.#intVal.subtract(
-            other.#intVal.multiply(Integer.fromNumber(Math.pow(10, diffScale))),
-        );
-        return new BigDecimal(unscaledValue, first.#scale);
+        return this.#combine(other, (a, b) => a - b);
     }
 
     /**
@@ -210,31 +205,35 @@ class BigDecimal {
      * @return The BigDecimal result.
      */
     add(other: BigDecimal): BigDecimal {
-        const first = this;
-        if (first.#scale === other.#scale) {
+        return this.#combine(other, (a, b) => a + b);
+    }
+
+    /**
+     * Applies an operation to the unscaled values, after it gives both the higher of the two scales.
+     * The value with the lower scale is multiplied by 10 to the power of the scale difference.
+     */
+    #combine(
+        other: BigDecimal,
+        operation: (a: bigint, b: bigint) => bigint,
+    ): BigDecimal {
+        if (this.#scale === other.#scale) {
             return new BigDecimal(
-                first.#intVal.add(other.#intVal),
-                first.#scale,
+                operation(this.#intVal, other.#intVal),
+                this.#scale,
             );
         }
-        let diffScale;
-        let unscaledValue;
-        if (first.#scale < other.#scale) {
-            // The scale of this is lower
-            diffScale = other.#scale - first.#scale;
-            // multiple this unScaledValue to compare in the same scale
-            unscaledValue = first.#intVal
-                .multiply(Integer.fromNumber(Math.pow(10, diffScale)))
-                .add(other.#intVal);
-            return new BigDecimal(unscaledValue, other.#scale);
+        if (this.#scale < other.#scale) {
+            const diffScale = other.#scale - this.#scale;
+            return new BigDecimal(
+                operation(rescale(this.#intVal, diffScale), other.#intVal),
+                other.#scale,
+            );
         }
-        // The scale of this is higher
-        diffScale = first.#scale - other.#scale;
-        // multiple this unScaledValue to compare in the same scale
-        unscaledValue = first.#intVal.add(
-            other.#intVal.multiply(Integer.fromNumber(Math.pow(10, diffScale))),
+        const diffScale = this.#scale - other.#scale;
+        return new BigDecimal(
+            operation(this.#intVal, rescale(other.#intVal, diffScale)),
+            this.#scale,
         );
-        return new BigDecimal(unscaledValue, first.#scale);
     }
 
     /**
@@ -246,12 +245,12 @@ class BigDecimal {
 
     /** Whether this value is negative. */
     isNegative(): boolean {
-        return this.#intVal.isNegative();
+        return this.#intVal < bigIntZero;
     }
 
     /** Whether this value is zero. */
     isZero(): boolean {
-        return this.#intVal.isZero();
+        return this.#intVal === bigIntZero;
     }
 
     /**

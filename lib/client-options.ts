@@ -430,10 +430,11 @@ export interface ClientOptions {
          */
         useBigIntAsLong?: boolean;
         /**
-         * Use [BigInt type](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt)
-         * to represent CQL varint data type. Defaults to true.
+         * A CQL varint is always a [BigInt](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt).
+         * Defaults to true.
          *
-         * Note, that using Integer as Varint (`useBigIntAsVarint == false`) is deprecated.
+         * @deprecated Only `true` is supported. `false` made varint an `Integer` object,
+         * but this class was removed. A `false` value throws a `TypeError`.
          */
         useBigIntAsVarint?: boolean;
         /**
@@ -1084,6 +1085,12 @@ function validateEncodingOptions(
         ) {
             throw new TypeError("Map constructor not valid");
         }
+    }
+
+    if (encodingOptions.useBigIntAsVarint === false) {
+        throw new TypeError(
+            "encoding.useBigIntAsVarint: false is unsupported; a varint is always a BigInt",
+        );
     }
 
     if (encodingOptions.set) {

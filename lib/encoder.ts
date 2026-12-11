@@ -4,10 +4,6 @@ import util = require("util");
 import types = require("./types");
 const dataTypes = types.dataTypes;
 const Long = types.Long;
-/**
- * @deprecated Integer is deprecated. See `./types/integer.ts`
- */
-const Integer = types.Integer;
 const BigDecimal = types.BigDecimal;
 import utils = require("./utils");
 import token = require("./token");
@@ -20,6 +16,7 @@ import { FrameReader } from "./reader";
 import { ColumnInfo, UdtInfo } from "./types/cql-utils";
 import type { ExecutionOptions } from "./execution-options";
 import { GrowableBuffer } from "./growable-buffer";
+import { appendVarintAsBigInt, decodeVarintAsBigInt } from "./varint";
 
 const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,17 +77,7 @@ type ValueEncoder = (
 ) => number;
 
 const bigInt32BitsOn = BigInt(0xffffffff);
-const bigInt8BitsOn = BigInt(0xff);
-const bigIntZero = BigInt(0);
-const bigIntMinusOne = BigInt(-1);
-const bigIntEight = BigInt(8);
 const bigIntThirtyTwo = BigInt(32);
-/**
- * The decoder of varint values as BigInt reads a value of up to this length, in bytes, in one loop.
- * The loop copies the whole result at each step of 4 bytes.
- * For 64 bytes, the loop has at most 16 steps. Thus, the copies cost little.
- */
-const varintLoopMaxLength = 64;
 
 const complexTypeNames = Object.freeze({
     list: "org.apache.cassandra.db.marshal.ListType",
@@ -281,7 +268,7 @@ class EncoderMembers {
 
     /** Selected from the encoding options, once, in the constructor. */
     decodeBigInt: (bytes: Buffer) => types.Long | bigint;
-    decodeVarint: (bytes: Buffer) => types.Integer | bigint | null;
+    decodeVarint: (bytes: Buffer) => bigint | null;
     encodeBigInt: ValueEncoder;
     encodeVarint: (out: GrowableBuffer, start: number, value: any) => number;
 
@@ -313,17 +300,15 @@ class EncoderMembers {
             ? this.#decodeCqlLongAsBigInt
             : this.#decodeCqlLongAsLong;
 
-        this.decodeVarint = encodingOptions.useBigIntAsVarint
-            ? this.#decodeVarintAsBigInt
-            : this.#decodeVarintAsInteger;
+        // A varint is always a BigInt. validateEncodingOptions rejects
+        // useBigIntAsVarint: false.
+        this.decodeVarint = this.#decodeVarintAsBigInt;
 
         this.encodeBigInt = encodingOptions.useBigIntAsLong
             ? this.#encodeBigIntFromBigInt
             : this.#encodeBigIntFromLong;
 
-        this.encodeVarint = encodingOptions.useBigIntAsVarint
-            ? this.#encodeVarintFromBigInt
-            : this.#encodeVarintFromInteger;
+        this.encodeVarint = this.#encodeVarintFromBigInt;
 
         this.decoders = {
             [dataTypes.custom]: this.decodeCustom,
@@ -512,35 +497,9 @@ class EncoderMembers {
     /**
      * @private
      */
-    #decodeVarintAsInteger(bytes: Buffer): types.Integer {
-        return Integer.fromBuffer(bytes);
-    }
-
-    /**
-     * @private
-     */
     #decodeVarintAsBigInt(bytes: Buffer): bigint | null {
-        // An operation on a BigInt costs much more than on a number.
-        // Thus, read the bytes as numbers of up to 32 bits,
-        // and make one BigInt from each of them.
-        const length = bytes.length;
-        // The empty value is not a number. decode also gives null for it.
-        if (length === 0) {
-            return null;
-        }
-        if (length > varintLoopMaxLength) {
-            return decodeVarintPartAsBigInt(bytes, 0, length, true);
-        }
-        // The first 1 to 4 bytes hold the sign: read them as a signed number.
-        // The shifts and the ORs keep this sign.
-        let offset = length % 4 || 4;
-        let result = BigInt(bytes.readIntBE(0, offset));
-        for (; offset < length; offset += 4) {
-            result =
-                (result << bigIntThirtyTwo) |
-                BigInt(bytes.readUInt32BE(offset));
-        }
-        return result;
+        // A zero-byte cell is not a number. It decodes as null, as it does for decimal.
+        return bytes.length === 0 ? null : decodeVarintAsBigInt(bytes);
     }
 
     /**
@@ -964,29 +923,6 @@ class EncoderMembers {
     /**
      * @private
      */
-    #encodeVarintFromInteger(
-        out: GrowableBuffer,
-        start: number,
-        value: any,
-    ): number {
-        if (typeof value === "number") {
-            value = Integer.fromNumber(value);
-        }
-        if (typeof value === "string") {
-            value = Integer.fromString(value);
-        }
-        if (value instanceof Integer) {
-            return Integer.appendTo(value, out, start);
-        }
-        throw new TypeError(
-            "Not a valid varint, expected Integer/Number/String/Buffer, obtained " +
-                util.inspect(value),
-        );
-    }
-
-    /**
-     * @private
-     */
     #encodeVarintFromBigInt(
         out: GrowableBuffer,
         start: number,
@@ -1004,51 +940,7 @@ class EncoderMembers {
             );
         }
 
-        if (value === bigIntZero) {
-            out.ensure(start, 1);
-            out.buffer[start] = 0;
-            return start + 1;
-        } else if (value === bigIntMinusOne) {
-            out.ensure(start, 1);
-            out.buffer[start] = 0xff;
-            return start + 1;
-        }
-
-        // Write the bytes from the lowest one, and then reverse them.
-        let end = start;
-        if (value > bigIntZero) {
-            while (value !== bigIntZero) {
-                out.ensure(end, 1);
-                out.buffer[end++] = Number(value & bigInt8BitsOn);
-                value = value >> bigIntEight;
-            }
-
-            if (out.buffer[end - 1] > 0x7f) {
-                // Positive value needs a padding
-                out.ensure(end, 1);
-                out.buffer[end++] = 0;
-            }
-        } else {
-            while (value !== bigIntMinusOne) {
-                out.ensure(end, 1);
-                out.buffer[end++] = Number(value & bigInt8BitsOn);
-                value = value >> bigIntEight;
-            }
-
-            if (out.buffer[end - 1] <= 0x7f) {
-                // Negative value needs a padding
-                out.ensure(end, 1);
-                out.buffer[end++] = 0xff;
-            }
-        }
-
-        const buf = out.buffer;
-        for (let i = start, j = end - 1; i < j; i++, j--) {
-            const b = buf[i];
-            buf[i] = buf[j];
-            buf[j] = b;
-        }
-        return end;
+        return appendVarintAsBigInt(out, start, value);
     }
 
     /**
@@ -2016,8 +1908,6 @@ class Encoder extends EncoderMembers {
             return { code: dataTypes.timestamp };
         } else if (value instanceof Long) {
             return { code: dataTypes.bigint };
-        } else if (value instanceof Integer) {
-            return { code: dataTypes.varint };
         } else if (value instanceof BigDecimal) {
             return { code: dataTypes.decimal };
         } else if (value instanceof types.Uuid) {
@@ -2762,53 +2652,6 @@ function decodeCollectionCount(bytes: Buffer): number {
         throw new TypeError("Invalid element count of the collection");
     }
     return count;
-}
-
-/**
- * Decodes the bytes from start to end of a varint value as a BigInt.
- *
- * A loop that adds 4 bytes at each step copies the whole result at each step.
- * Thus, for a long value, its time grows with the square of the length.
- * This function decodes the two halves of the bytes separately,
- * and then joins them with one shift and one OR.
- * Each level of halves copies all the bytes one time,
- * and there are about log2(length / 64) levels.
- * @param bytes
- * @param start
- * @param end
- * @param signed true for the first part of a value, which holds the sign.
- * The other parts are unsigned.
- * @private
- */
-function decodeVarintPartAsBigInt(
-    bytes: Buffer,
-    start: number,
-    end: number,
-    signed: boolean,
-): bigint {
-    const length = end - start;
-    if (length <= varintLoopMaxLength) {
-        // The same loop as in #decodeVarintAsBigInt, for a part of the bytes.
-        const headLength = length % 4 || 4;
-        let result = BigInt(
-            signed
-                ? bytes.readIntBE(start, headLength)
-                : bytes.readUIntBE(start, headLength),
-        );
-        for (let offset = start + headLength; offset < end; offset += 4) {
-            result =
-                (result << bigIntThirtyTwo) |
-                BigInt(bytes.readUInt32BE(offset));
-        }
-        return result;
-    }
-    // Only the high half can hold the sign.
-    // The low half is unsigned, and the shift leaves zero bits for it.
-    const lowLength = Math.floor(length / 2);
-    const middle = end - lowLength;
-    const high = decodeVarintPartAsBigInt(bytes, start, middle, signed);
-    const low = decodeVarintPartAsBigInt(bytes, middle, end, false);
-    return (high << BigInt(lowLength * 8)) | low;
 }
 
 function decodeDuration(bytes: Buffer): types.Duration {
