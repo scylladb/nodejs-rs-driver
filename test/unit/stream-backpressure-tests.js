@@ -31,6 +31,7 @@ function makeClient(failOnPage) {
     });
     client.connected = true;
     let fetched = 0;
+    let executionOptions;
 
     const makePage = (page) => ({
         rows: Array.from({ length: ROWS_PER_PAGE }, (_, row) => ({
@@ -39,7 +40,8 @@ function makeClient(failOnPage) {
         })),
     });
 
-    client.rustyExecute = async () => {
+    client.rustyExecute = async (_query, _params, execOptions) => {
+        executionOptions = execOptions;
         fetched = 1;
         const first = new FakeResultSet(makePage(1), null, Buffer.from([1]));
         first.rawNextPageAsync = async () => {
@@ -56,7 +58,11 @@ function makeClient(failOnPage) {
         return first;
     };
 
-    return { client, fetchedPages: () => fetched };
+    return {
+        client,
+        fetchedPages: () => fetched,
+        executionOptions: () => executionOptions,
+    };
 }
 
 // Lets the pending promise callbacks and timers of the stub run.
@@ -131,4 +137,26 @@ describe("Client#stream() backpressure", function () {
             assert.match(errors[0].message, /page failed/);
         });
     }
+
+    it("reads query options that are inherited from a prototype", async function () {
+        class InheritedOptions {
+            get prepare() {
+                return true;
+            }
+            get fetchSize() {
+                return 7;
+            }
+        }
+        const { client, executionOptions } = makeClient();
+        const stream = client.stream(
+            "SELECT * FROM t",
+            [],
+            new InheritedOptions(),
+        );
+        stream.resume();
+        await settle();
+
+        assert.strictEqual(executionOptions().isPrepared(), true);
+        assert.strictEqual(executionOptions().getFetchSize(), 7);
+    });
 });
