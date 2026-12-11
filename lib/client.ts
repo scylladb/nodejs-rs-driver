@@ -260,6 +260,10 @@ class Client extends events.EventEmitter {
         if (inFlight) return inFlight;
 
         const preparing = (async () => {
+            // A cache hit proves the client connected, so only a miss needs this check.
+            if (!this.connected) {
+                await this.#connect();
+            }
             const preparedResult =
                 await this.rustClient!.prepareStatement(statement);
             const handle = preparedResult[0];
