@@ -749,7 +749,33 @@ class Client extends events.EventEmitter {
         }
 
         params = typeof params !== "function" ? params : undefined;
+        options = typeof options !== "function" ? options : undefined;
 
+        return this.#eachRowPages(
+            query,
+            params,
+            options,
+            rowCallback,
+            cleanCallback,
+            false,
+        );
+    }
+
+    /**
+     * Implementation of {@link Client#eachRow} and {@link Client#stream}, which take the already normalized
+     * arguments.
+     *
+     * @param ignoreAutoPage When true, the `autoPage` query option is not read, and the pages are fetched manually:
+     * the callback gets `result.nextPage` for each page. {@link Client#stream} uses it to throttle the fetches.
+     */
+    #eachRowPages(
+        query: string,
+        params: ArrayOrObject | undefined,
+        options: QueryOptions | undefined,
+        rowCallback: Function,
+        cleanCallback: Function,
+        ignoreAutoPage: boolean,
+    ) {
         let execOptions: ExecutionOptions;
         try {
             execOptions = DefaultExecutionOptions.create(options, this);
@@ -821,7 +847,7 @@ class Client extends events.EventEmitter {
                 columnsCache = result.columnsCache;
                 pageState = result.rawPageState;
 
-                if (execOptions.isAutoPage()) {
+                if (!ignoreAutoPage && execOptions.isAutoPage()) {
                     // Issue next request for the next page
                     return nextPage();
                 }
@@ -843,6 +869,11 @@ class Client extends events.EventEmitter {
      * The stream is a [ReadableStream]{@linkcode https://nodejs.org/api/stream.html#stream_class_stream_readable} object
      * that emits rows.
      * It can be piped downstream and provides automatic pause/resume logic (it buffers when not read).
+     * The next page is fetched only when the stream buffer is drained and the Node.js stream is not paused by
+     * backpressure, so the number of buffered rows stays bounded.
+     *
+     * The `autoPage` query option is deprecated for this method. It is ignored, and the stream always
+     * fetches the pages one by one, as described above.
      *
      * The query can be prepared (recommended) or not depending on {@link QueryOptions}.prepare flag. Retries on multiple
      * hosts if needed.
@@ -886,7 +917,11 @@ class Client extends events.EventEmitter {
             cleanCallback(err);
         }
         let sync = true;
-        this.eachRow(
+        // The stream pages manually: its valve calls nextPage() when its own buffer is empty and Node accepts
+        // more data (backpressure). With autoPage, the pages would be fetched all at once and the valve would
+        // never run.
+        // So the autoPage option is ignored. The options object is passed unchanged.
+        this.#eachRowPages(
             query,
             params,
             options,
@@ -902,6 +937,7 @@ class Client extends events.EventEmitter {
                 }
                 onFinish(err, result);
             },
+            true,
         );
         sync = false;
         return resultStream;
