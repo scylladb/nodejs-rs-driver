@@ -50,11 +50,6 @@ async function survivors(
     return [...Array(CLIENTS).keys()].filter((i) => !collected.has(i));
 }
 
-/** How many of the dropped clients a full gc collected. */
-async function countCollected(attach) {
-    return CLIENTS - (await survivors(attach)).length;
-}
-
 /** Fails with a message that names the survivors, so that a leak is hard to miss. */
 async function assertAllCollected(attach, what, survivorOptions) {
     const left = await survivors(attach, survivorOptions);
@@ -183,44 +178,39 @@ describe("Client collection", function () {
         }, "used, then shutdown()");
     });
 
-    // The next tests pin the current, wrong result: a user object that reaches the client
-    // and hangs off a cached metadata object keeps the client alive forever.
+    // A user object that reaches the client and hangs on a cached metadata object is a plain JS
+    // cycle: native code holds no JS object, so nothing roots the cycle.
 
-    it("expose-gc: a listener on client.hosts keeps the client alive", async function () {
-        const collected = await countCollected((client) => {
+    it("expose-gc: a listener on client.hosts does not keep the client alive", async function () {
+        await assertAllCollected((client) => {
             client.hosts.on("add", () => client.keyspace);
-        });
-        assert.strictEqual(collected, 0);
+        }, "listener on client.hosts");
     });
 
-    it("expose-gc: a listener on a Host keeps the client alive", async function () {
-        const collected = await countCollected((client) => {
+    it("expose-gc: a listener on a Host does not keep the client alive", async function () {
+        await assertAllCollected((client) => {
             client.hosts.values()[0].on("up", () => client.keyspace);
-        });
-        assert.strictEqual(collected, 0);
+        }, "listener on a Host");
     });
 
-    it("expose-gc: a property of a Host keeps the client alive", async function () {
-        const collected = await countCollected((client) => {
+    it("expose-gc: a property of a Host does not keep the client alive", async function () {
+        await assertAllCollected((client) => {
             client.hosts.values()[0].cap = () => client.keyspace;
-        });
-        assert.strictEqual(collected, 0);
+        }, "property of a Host");
     });
 
-    it("expose-gc: a property of a KeyspaceMetadata keeps the client alive", async function () {
-        const collected = await countCollected((client) => {
+    it("expose-gc: a property of a KeyspaceMetadata does not keep the client alive", async function () {
+        await assertAllCollected((client) => {
             const keyspace = client.metadata.getKeyspace("system_schema");
             keyspace.cap = () => client.keyspace;
-        });
-        assert.strictEqual(collected, 0);
+        }, "property of a KeyspaceMetadata");
     });
 
-    it("expose-gc: a property of a TableMetadata keeps the client alive", async function () {
-        const collected = await countCollected((client) => {
+    it("expose-gc: a property of a TableMetadata does not keep the client alive", async function () {
+        await assertAllCollected((client) => {
             const table = client.metadata.getTable("system_schema", "tables");
             table.cap = () => client.keyspace;
-        });
-        assert.strictEqual(collected, 0);
+        }, "property of a TableMetadata");
     });
 
     /**
@@ -316,33 +306,28 @@ describe("Client collection", function () {
         return tainted;
     }
 
-    // The next tests pin the current, wrong result too: the native caches keep these objects
-    // behind strong references, so no client is collected.
-
-    it("expose-gc: a client is not collected when every metadata object holds it", async function () {
+    it("expose-gc: a client is collected when every metadata object holds it", async function () {
         let tainted = 0;
-        const collected = await countCollected((client) => {
+        await assertAllCollected((client) => {
             tainted += taint(everything(client), client);
-        });
-        assert.strictEqual(collected, 0);
+        }, "a property and a listener on every metadata object");
         // Each client has hundreds of metadata objects. A walk that reached only a few would
         // prove nothing.
         assert.isAbove(tainted / CLIENTS, 500);
     });
 
-    it("expose-gc: a WeakMap entry keyed by a metadata object keeps the client alive", async function () {
+    it("expose-gc: a WeakMap entry keyed by a metadata object does not keep the client alive", async function () {
         const weakMap = new WeakMap();
-        const collected = await countCollected((client) => {
+        await assertAllCollected((client) => {
             weakMap.set(client.hosts, client);
             weakMap.set(client.hosts.values()[0], client);
             weakMap.set(client.metadata.getKeyspace(keyspace), client);
             weakMap.set(client.metadata.getTable(keyspace, "t"), client);
-        });
-        assert.strictEqual(collected, 0);
+        }, "WeakMap keyed by metadata objects");
     });
 
-    it("expose-gc: LegacyDefaultLoadBalancingPolicy.init keeps the client alive", async function () {
-        const collected = await countCollected(async (client) => {
+    it("expose-gc: LegacyDefaultLoadBalancingPolicy.init does not keep the client alive", async function () {
+        await assertAllCollected(async (client) => {
             const policy = new loadBalancing.LegacyDefaultLoadBalancingPolicy({
                 localDc: "dc1",
             });
@@ -351,8 +336,7 @@ describe("Client collection", function () {
                     err ? reject(err) : resolve(),
                 ),
             );
-        });
-        assert.strictEqual(collected, 0);
+        }, "LegacyDefaultLoadBalancingPolicy.init");
     });
 
     it("expose-gc: a client whose connect() failed on a wrong data center is collected", async function () {

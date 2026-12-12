@@ -150,18 +150,15 @@ class HostMap extends events.EventEmitter {
     /**
      * Creates a new HostMap instance.
      *
-     * Instances of this class are constructed directly from the native code when reading cluster
-     * metadata, which passes an already-built `Record` of {@link Host} instances keyed by the
-     * hex-encoded bytes of their host id, built directly on the Rust side - so this constructor
-     * doesn't need to convert an intermediate array into a lookup structure itself.
+     * The cluster snapshot builds one instance for each cluster state, from a `Record` of
+     * {@link Host} instances keyed by the hex-encoded bytes of their host id.
      * @internal
      * @ignore
      */
     constructor(items: Record<string, Host>) {
         super();
 
-        // Host instances keyed by the hex-encoded bytes of their host id, handed over
-        // already-built from Rust.
+        // Host instances keyed by the hex-encoded bytes of their host id.
         this.#hostsById = items;
         // Host id keys, keyed by the host's stringified address.
         this.#idByIp = new Map();

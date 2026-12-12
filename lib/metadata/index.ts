@@ -15,7 +15,7 @@ import { ColumnInfo } from "../types/cql-utils";
 import { Udt } from "./user-defined-type";
 import { TableMetadata } from "./table-metadata";
 import { MaterializedView } from "./materialized-view";
-import { KeyspaceMetadata } from "../../index";
+import { KeyspaceMetadata } from "./keyspace-metadata";
 import { SchemaFunction } from "./schema-function";
 import { Aggregate } from "./aggregate";
 import { QueryTrace } from "./query-trace";
@@ -29,7 +29,7 @@ export { Index, IndexKind } from "./schema-index";
 export { TableMetadata, ColumnMetadata, ColumnKind } from "./table-metadata";
 export { MaterializedView } from "./materialized-view";
 export { Udt, UdtField } from "./user-defined-type";
-export { KeyspaceMetadata } from "../../index";
+export { KeyspaceMetadata } from "./keyspace-metadata";
 export type {
     SimpleStrategy,
     NetworkTopologyStrategy,
