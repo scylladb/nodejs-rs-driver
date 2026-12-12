@@ -124,6 +124,23 @@ class EC2MultiRegionTranslator extends AddressTranslator {
 /**
  * Address translator that creates a fixed mapping between the addresses sent by the database
  * into locally queryable addresses.
+ *
+ * The driver translates the address of each node that it learns from the cluster
+ * (from `system.peers` and from the node itself), and it opens a connection only to the translated address.
+ * - An address with no entry in the map is not translated. The driver opens no connection to that node.
+ *   It does not fall back to the original address. The node can still appear in `client.hosts`,
+ *   but it gets no requests.
+ * - So the map must list every node of the cluster. For a node that the client can reach
+ *   directly, add an identity entry (the address mapped to itself).
+ * - A node that joins the cluster later needs a new entry. The driver reads the map when the {@link Client} is created, so a later change to the map has no effect.
+ * - Contact points are never translated.
+ * - ScyllaDB nodes can also be reached on the shard-aware port (19042 by default).
+ *   The driver looks up that address in the map too.
+ *   Without an entry, it logs an error and uses the regular port.
+ *
+ * The driver reports each failed lookup in the `log` event of the {@link Client}
+ * with the level `error`. The message is `Address translation failed for addr <address>: No rule for address <address>`.
+ * Listen to this event to find a node that is missing in the map.
  */
 class MappingAddressTranslator extends AddressTranslator {
     #mapping: Map<_nodeNet.SocketAddress, _nodeNet.SocketAddress>;
@@ -131,7 +148,8 @@ class MappingAddressTranslator extends AddressTranslator {
     /**
      * @param mapping Map of addresses to be translated.
      * If an address is present as a key in the map, it will be translated to the value present under that key in the map.
-     * Otherwise, the address will remain unchanged.
+     * Otherwise, the address is not translated, and the driver opens no connection to that node.
+     * Add an identity entry for each node that needs no translation.
      */
     constructor(mapping: Map<_nodeNet.SocketAddress, _nodeNet.SocketAddress>) {
         super();
