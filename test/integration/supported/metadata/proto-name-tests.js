@@ -62,37 +62,30 @@ describe("Metadata of schema objects named __proto__", function () {
         });
     });
 
-    // The next tests pin the current, wrong result: native code sets each key of a record by
-    // assignment, so the object named __proto__ becomes the prototype of its record, and the
-    // record gets no own key of this name.
+    // Native code defines each key of a record as an own property, so the object named
+    // __proto__ is an own key of its record, and the prototype stays Object.prototype.
 
-    it("should give the tables record no own key __proto__", async function () {
+    it("should give the tables record an own key __proto__", async function () {
         await withNewClient((metadata, keyspace) => {
             const tables = metadata.getKeyspace(keyspace).tables;
-            assert.notInclude(Object.keys(tables), "__proto__");
-            assert.notStrictEqual(
-                Object.getPrototypeOf(tables),
-                Object.prototype,
-            );
+            assert.include(Object.keys(tables), "__proto__");
+            assert.strictEqual(Object.getPrototypeOf(tables), Object.prototype);
         });
     });
 
-    it("should give the types record no own key __proto__", async function () {
+    it("should give the types record an own key __proto__", async function () {
         await withNewClient((metadata, keyspace) => {
             const udts = metadata.getKeyspace(keyspace).udts;
-            assert.notInclude(Object.keys(udts), "__proto__");
-            assert.notStrictEqual(
-                Object.getPrototypeOf(udts),
-                Object.prototype,
-            );
+            assert.include(Object.keys(udts), "__proto__");
+            assert.strictEqual(Object.getPrototypeOf(udts), Object.prototype);
         });
     });
 
-    it("should give the columns record no own key __proto__", async function () {
+    it("should give the columns record an own key __proto__", async function () {
         await withNewClient((metadata, keyspace) => {
             const { columns } = metadata.getTable(keyspace, "__proto__");
-            assert.deepEqual(Object.keys(columns), ["id"]);
-            assert.notStrictEqual(
+            assert.sameMembers(Object.keys(columns), ["id", "__proto__"]);
+            assert.strictEqual(
                 Object.getPrototypeOf(columns),
                 Object.prototype,
             );
