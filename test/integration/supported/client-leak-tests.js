@@ -238,4 +238,29 @@ describe("Client collection", function () {
             connectFails: true,
         });
     });
+
+    it("expose-gc: a property of a pageState Buffer does not keep the client alive", async function () {
+        // napi-rs converts a Buffer argument with a strong reference. The reference must end
+        // with the call, so a property on the Buffer must not keep the client alive.
+        await assertAllCollected(async (client) => {
+            const insert = `INSERT INTO ${table} (id, v) VALUES (?, ?)`;
+            await client.execute(insert, [101, "p"], { prepare: true });
+            await client.execute(insert, [102, "q"], { prepare: true });
+            const select = `SELECT * FROM ${table}`;
+            for (const prepare of [true, false]) {
+                const first = await client.execute(select, [], {
+                    prepare,
+                    fetchSize: 1,
+                });
+                const pageState = first.rawPageState;
+                assert.instanceOf(pageState, Buffer);
+                pageState.leakProbe = () => client.keyspace;
+                await client.execute(select, [], {
+                    prepare,
+                    fetchSize: 1,
+                    pageState,
+                });
+            }
+        }, "property of a pageState Buffer");
+    });
 });
