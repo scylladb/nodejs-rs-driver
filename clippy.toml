@@ -1,0 +1,3 @@
+disallowed-types = [
+    { path = "napi::bindgen_prelude::ExternalRef", reason = "ExternalRef gives exclusive access to its External. A list that holds one handle twice would alias, or fail the borrow check of napi 3.17. Take `&External<T>` instead." },
+]
