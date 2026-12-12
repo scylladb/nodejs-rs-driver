@@ -1,3 +1,4 @@
+import net = require("net");
 import utils = require("../utils");
 
 /** @module types */
@@ -72,12 +73,10 @@ class InetAddress {
      * an embedded IPv4 address.
      *
      * @param value
-     * @throws {TypeError} - If the input string is not a valid IPv4 or IPv6 address.
+     * @throws {TypeError} - If the input is not a string with a valid IPv4 or IPv6 address.
+     * This includes an empty string, `null` and `undefined`.
      */
     static fromString(value: string): InetAddress {
-        if (!value) {
-            return new InetAddress(utils.allocBufferFromArray([0, 0, 0, 0]));
-        }
         // IPv4 pattern from https://stackoverflow.com/questions/5284147/validating-ipv4-addresses-with-regexp
         const ipv4Pattern = /^((25[0-5]|(2[0-4]|1\d|[1-9]|)\d)\.?\b){4}$/;
         const ipv6Pattern = /^[\da-f:.]+$/i;
@@ -86,17 +85,15 @@ class InetAddress {
             parts = value.split(".").map((v, _) => Number(v));
             return new InetAddress(utils.allocBufferFromArray(parts));
         }
-        if (!ipv6Pattern.test(value)) {
+        // The pattern is stricter than net.isIPv6: it rejects a zone id, such as "%eth0".
+        // net.isIPv6 checks the structure: the group count, "::", the group length and the IPv4 tail.
+        // Node has no public API that returns the bytes of an address, so the bytes are written below.
+        if (!ipv6Pattern.test(value) || !net.isIPv6(value)) {
             throw new TypeError(
                 `Value could not be parsed as InetAddress: ${value}`,
             );
         }
         parts = value.split(":");
-        if (parts.length < 3) {
-            throw new TypeError(
-                `Value could not be parsed as InetAddress: ${value}`,
-            );
-        }
         const buffer = utils.allocBufferUnsafe(16);
         let filling = 8 - parts.length + 1;
         let applied = false;
