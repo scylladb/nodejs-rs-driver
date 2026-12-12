@@ -34,3 +34,12 @@ pub fn tests_borrow_probe_reenter(
     let from_callback = callback.call(())?;
     Ok(probe.0 + from_callback)
 }
+
+/// Takes a list of `External`s as shared references, like `session_batch_prepared`.
+/// Returns the sum of the values. The list can hold one `External` more than once.
+#[napi]
+pub fn tests_borrow_probe_shared_list(
+    #[napi(ts_arg_type = "Array<ExternalObject<BorrowProbe>>")] probes: Vec<&External<BorrowProbe>>,
+) -> u32 {
+    probes.iter().map(|probe| probe.0).sum()
+}

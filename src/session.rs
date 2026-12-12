@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use config::SessionOptions;
-use napi::bindgen_prelude::{BigInt, Buffer, External, ExternalRef, ToNapiValue};
+use napi::bindgen_prelude::{BigInt, Buffer, External, ToNapiValue};
 use napi::{Env, sys};
 use scylla::client::session::Session;
 use scylla::errors::{ExecutionError, RequestAttemptError};
@@ -402,12 +402,14 @@ impl SessionWrapper {
 
     /// Executes a batch of already prepared statements with the provided options.
     ///
+    /// `statements` can hold the same statement more than once, because a batch can repeat a query.
+    ///
     /// Returns a wrapper of the result provided by the rust driver
     #[allow(clippy::too_many_arguments)]
     pub fn batch_prepared(
         &self,
         env: Env,
-        statements: Vec<ExternalRef<PreparedStatementWrapper>>,
+        statements: Vec<PreparedStatement>,
         params: BatchValuesWrapper,
         consistency: Option<u16>,
         fetch_size: Option<i32>,
@@ -433,8 +435,8 @@ impl SessionWrapper {
             &options,
             batch_kind.into(),
             statements
-                .iter()
-                .map(|handle| BatchStatement::PreparedStatement(handle.prepared.clone())),
+                .into_iter()
+                .map(BatchStatement::PreparedStatement),
         )
     }
 
@@ -685,13 +687,18 @@ pub fn session_batch(
 }
 
 /// JS binding of [`SessionWrapper::batch_prepared`].
+///
+/// `statements` can hold one handle more than once, because a batch can repeat a query. So the
+/// list takes shared references. An exclusive reference to each element (`ExternalRef`) would
+/// alias, or fail the borrow check of newer napi versions. The function only reads the
+/// handles, so it clones the statements and keeps no reference.
 #[napi(ts_return_type = "Promise<ExternalObject<QueryResultWrapper>>")]
 #[allow(clippy::too_many_arguments)]
 pub fn session_batch_prepared(
     session: &External<SessionWrapper>,
     env: Env,
     #[napi(ts_arg_type = "Array<ExternalObject<PreparedStatementWrapper>>")] statements: Vec<
-        ExternalRef<PreparedStatementWrapper>,
+        &External<PreparedStatementWrapper>,
     >,
     params: BatchValuesWrapper,
     consistency: Option<u16>,
@@ -703,6 +710,12 @@ pub fn session_batch_prepared(
     trace_query: Option<bool>,
     batch_kind: BatchKind,
 ) -> JsAsyncResult<QueryResultWrapper> {
+    // The list can hold one handle more than once, so it holds shared references.
+    // Clone the statements here: no reference goes into the future.
+    let statements = statements
+        .into_iter()
+        .map(|handle| handle.prepared.clone())
+        .collect();
     session.batch_prepared(
         env,
         statements,
