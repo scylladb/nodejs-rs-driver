@@ -61,4 +61,41 @@ describe("Metadata of schema objects named __proto__", function () {
             assert.strictEqual(metadata.getTable(keyspace, "__proto__"), table);
         });
     });
+
+    // The next tests pin the current, wrong result: native code sets each key of a record by
+    // assignment, so the object named __proto__ becomes the prototype of its record, and the
+    // record gets no own key of this name.
+
+    it("should give the tables record no own key __proto__", async function () {
+        await withNewClient((metadata, keyspace) => {
+            const tables = metadata.getKeyspace(keyspace).tables;
+            assert.notInclude(Object.keys(tables), "__proto__");
+            assert.notStrictEqual(
+                Object.getPrototypeOf(tables),
+                Object.prototype,
+            );
+        });
+    });
+
+    it("should give the types record no own key __proto__", async function () {
+        await withNewClient((metadata, keyspace) => {
+            const udts = metadata.getKeyspace(keyspace).udts;
+            assert.notInclude(Object.keys(udts), "__proto__");
+            assert.notStrictEqual(
+                Object.getPrototypeOf(udts),
+                Object.prototype,
+            );
+        });
+    });
+
+    it("should give the columns record no own key __proto__", async function () {
+        await withNewClient((metadata, keyspace) => {
+            const { columns } = metadata.getTable(keyspace, "__proto__");
+            assert.deepEqual(Object.keys(columns), ["id"]);
+            assert.notStrictEqual(
+                Object.getPrototypeOf(columns),
+                Object.prototype,
+            );
+        });
+    });
 });
