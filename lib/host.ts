@@ -257,9 +257,8 @@ class HostMap extends events.EventEmitter {
 export { Host, HostMap };
 export type { Replica };
 
-// Registers the Host and HostMap constructors, so that Rust can construct fully-formed
-// instances directly when reading cluster metadata.
+// Registers the Host constructor, so that Rust can construct fully-formed instances directly
+// when reading cluster metadata. JS builds the HostMap (see `metadata/cluster-snapshot.ts`).
 // `net.SocketAddress` is registered too, since Rust builds each host's address with it.
 rust.registerSocketAddressCtor(net.SocketAddress);
 rust.registerHostCtor(Host);
-rust.registerHostMapCtor(HostMap);
