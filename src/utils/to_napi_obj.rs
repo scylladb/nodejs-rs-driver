@@ -197,6 +197,44 @@ where
     W: ToNapiValue,
     V: Into<W>,
 {
+    /// Defines each key as an own data property, as `Object.defineProperty` does.
+    ///
+    /// `set_named_property` would not do this, because it is an assignment: `obj[key] = value`.
+    /// For the key `__proto__`, an assignment calls the setter `Object.prototype.__proto__`. If
+    /// the value is an object or `null`, the value would become the prototype of the object. If
+    /// not, the setter would ignore the value. In both cases, the object would get no own key
+    /// `__proto__`. In JS, with an object as the value:
+    ///
+    /// ```js
+    /// const table = { name: "__proto__" };
+    /// const tables = {};
+    /// tables["__proto__"] = table;
+    /// Object.hasOwn(tables, "__proto__"); // false
+    /// Object.getPrototypeOf(tables) === table; // true
+    /// ```
+    ///
+    /// This function makes one `napi_define_properties` call for all keys. For each key, the
+    /// result is the same as the result of this JS code:
+    ///
+    /// ```js
+    /// const table = { name: "__proto__" };
+    /// const tables = {};
+    /// Object.defineProperty(tables, "__proto__", {
+    ///     value: table,
+    ///     writable: true,
+    ///     enumerable: true,
+    ///     configurable: true,
+    /// });
+    /// Object.hasOwn(tables, "__proto__"); // true
+    /// Object.getPrototypeOf(tables) === Object.prototype; // true
+    /// ```
+    ///
+    /// By default, `__proto__` is the only setter of `Object.prototype`, and all other properties
+    /// of `Object.prototype` are writable. So for each other key, the 2 forms give the same
+    /// property: an own data property that is writable, enumerable and configurable. A property
+    /// from `napi_define_properties` has none of these 3 attributes by default, so this function
+    /// sets all 3.
+    ///
     /// # Safety
     ///
     /// Valid pointer to napi env must be provided
@@ -206,10 +244,23 @@ where
     ) -> napi::Result<napi::sys::napi_value> {
         let env = Env::from_raw(env);
         let mut obj = Object::new(&env)?;
-
-        for (key, val) in val.map.into_iter() {
-            obj.set_named_property(key.as_ref(), val.into())?;
-        }
+        // The attributes of a property that an assignment creates. The default of N-API is none
+        // of them. The names stay UTF-8 names, as with `set_named_property`: in a release bench,
+        // names made with `napi_create_string_utf8` made the first metadata calls slower.
+        let attributes = napi::PropertyAttributes::Writable
+            | napi::PropertyAttributes::Enumerable
+            | napi::PropertyAttributes::Configurable;
+        let properties = val
+            .map
+            .into_iter()
+            .map(|(key, val)| {
+                Ok(napi::Property::new()
+                    .with_utf8_name(key.as_ref())?
+                    .with_napi_value(&env, val.into())?
+                    .with_property_attributes(attributes))
+            })
+            .collect::<napi::Result<Vec<_>>>()?;
+        obj.define_properties(&properties)?;
 
         Ok(obj.raw())
     }
