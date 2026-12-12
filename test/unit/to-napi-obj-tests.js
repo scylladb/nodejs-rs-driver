@@ -31,6 +31,16 @@ describe("define_rust_to_js_convertible_object and NamedMap", function () {
         });
     });
 
+    describe("NamedMap with the key __proto__", function () {
+        // BUG: NamedMap sets each key by assignment. For the key __proto__, that calls the
+        // prototype setter, so the record gets no own key, and its value becomes the prototype.
+        it("should make the value of __proto__ the prototype, not an own key", function () {
+            const result = rust.testsNamedMapProtoKey();
+            assert.deepEqual(Object.keys(result), ["a"]);
+            assert.deepEqual(Object.getPrototypeOf(result), { x: 1, y: 2 });
+        });
+    });
+
     describe("NamedMap with From conversion (tuple -> struct)", function () {
         it("should convert values via From and return nested objects", function () {
             const result = rust.testsNamedMapWithConversion();
