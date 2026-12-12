@@ -35,3 +35,22 @@ pub fn tests_borrow_probe_reenter(
     let from_callback = callback.call(())?;
     Ok(probe.0 + from_callback)
 }
+
+/// Takes a list of `External`s as shared references, like `session_batch_prepared`.
+/// Returns the sum of the values. The list can hold one `External` more than once.
+#[napi]
+pub fn tests_borrow_probe_shared_list(
+    #[napi(ts_arg_type = "Array<ExternalObject<BorrowProbe>>")] probes: Vec<&External<BorrowProbe>>,
+) -> u32 {
+    probes.iter().map(|probe| probe.0).sum()
+}
+
+/// Takes one `External` as an exclusive borrow, and returns its value.
+/// A test uses it to see if a shared borrow is still registered: with napi 3.17, an exclusive
+/// borrow fails while another borrow of the same value is active.
+/// It takes `&mut External` on purpose. The `ExternalRef` lint does not cover this type, and
+/// this function is only built with the `tests` feature.
+#[napi]
+pub fn tests_borrow_probe_exclusive(probe: &mut External<BorrowProbe>) -> u32 {
+    probe.0
+}

@@ -20,4 +20,20 @@ describe("Native borrows", function () {
             assert.strictEqual(result, 15);
         });
     });
+
+    describe("shared reference list", function () {
+        it("should accept a list that holds the same External twice", function () {
+            const a = rust.testsMakeBorrowProbe(4);
+            const b = rust.testsMakeBorrowProbe(1);
+            assert.strictEqual(rust.testsBorrowProbeSharedList([a, b, a]), 9);
+        });
+
+        it("should release the borrows when the conversion of the list fails", function () {
+            const a = rust.testsMakeBorrowProbe(7);
+            assert.throws(() => rust.testsBorrowProbeSharedList([a, a, {}]));
+            // A shared borrow that stayed registered would block an exclusive one.
+            assert.strictEqual(rust.testsBorrowProbeExclusive(a), 7);
+            assert.strictEqual(rust.testsBorrowProbeSharedList([a, a]), 14);
+        });
+    });
 });
