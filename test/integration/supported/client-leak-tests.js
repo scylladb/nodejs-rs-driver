@@ -2,7 +2,8 @@
 
 const { assert } = require("chai");
 const Client = require("../../../lib/client");
-const { Token } = require("../../../lib/token");
+const { Token, minTokenRange } = require("../../../lib/token");
+const loadBalancing = require("../../../lib/policies/load-balancing");
 const helper = require("../../test-helper");
 
 const CLIENTS = 5;
@@ -86,7 +87,15 @@ describe("Client collection", function () {
         );
         await helper.ddl(
             setup,
-            `CREATE TABLE ${table} (id int PRIMARY KEY, v text)`,
+            `CREATE TYPE ${keyspace}.addr (street text, zip int)`,
+        );
+        await helper.ddl(
+            setup,
+            `CREATE TABLE ${table} (id int PRIMARY KEY, v text, a frozen<addr>)`,
+        );
+        await helper.ddl(
+            setup,
+            `CREATE MATERIALIZED VIEW ${keyspace}.mv AS SELECT * FROM ${table} WHERE v IS NOT NULL AND id IS NOT NULL PRIMARY KEY (v, id)`,
         );
         await setup.shutdown();
     });
@@ -210,6 +219,138 @@ describe("Client collection", function () {
         const collected = await countCollected((client) => {
             const table = client.metadata.getTable("system_schema", "tables");
             table.cap = () => client.keyspace;
+        });
+        assert.strictEqual(collected, 0);
+    });
+
+    /**
+     * Every object that `client.hosts` and `client.metadata` hand out, for every path: the hosts
+     * graph, every keyspace with its records, the direct lookups, the replicas and the token
+     * ranges.
+     *
+     * RULE: a pull request that adds a getter or a lookup that hands out a metadata object adds
+     * it here. The class test taints only what this function returns, so a native root on any
+     * other path passes it.
+     */
+    function everything(client) {
+        const metadata = client.metadata;
+        const roots = [];
+        const hosts = client.hosts;
+        roots.push(hosts, hosts.values(), hosts.keys(), hosts.inspect());
+        for (const host of hosts.values()) {
+            roots.push(host, host.address, host.hostId);
+        }
+        const all = metadata.getKeyspaces();
+        roots.push(all);
+        for (const name of Object.keys(all)) {
+            const ks = all[name];
+            roots.push(ks, ks.strategy, ks.tables, ks.views, ks.udts);
+        }
+        roots.push(
+            metadata.getKeyspace(keyspace),
+            metadata.getTable(keyspace, "t"),
+            metadata.getUdt(keyspace, "addr"),
+            metadata.getMaterializedView(keyspace, "mv"),
+            metadata.getReplicas(keyspace, "t", new Token(1n)),
+            client.getReplicas(keyspace, "t", new Token(1n)),
+            metadata.getTokenRanges(),
+        );
+        return roots;
+    }
+
+    /**
+     * The `Token` that `lib/token.ts` keeps at module level, for the ranges of a ring with one
+     * token. It is plain JS, not a cache of a client: a property on it holds the last client, on
+     * any build. So the walk below skips it.
+     *
+     * Such a module-level cache in `lib/` is a leak class of its own: no native check sees it,
+     * and this test sees it only through the objects that it taints. So before you add a second
+     * skip, check that the object is not a cache of a client.
+     */
+    const moduleMinToken = minTokenRange().start;
+
+    /**
+     * Sets a property that holds `client` on every extensible object that `roots` reach, and a
+     * listener on every emitter. Returns how many objects it changed, so that a test can check
+     * that the walk reached them.
+     */
+    function taint(roots, client) {
+        const seen = new Set();
+        const stack = [...roots];
+        let tainted = 0;
+        while (stack.length) {
+            const object = stack.pop();
+            if (
+                object === null ||
+                typeof object !== "object" ||
+                object === client ||
+                object === moduleMinToken ||
+                seen.has(object)
+            ) {
+                continue;
+            }
+            seen.add(object);
+            if (Object.isExtensible(object)) {
+                object.leakProbe = () => client.keyspace;
+                tainted++;
+            }
+            if (
+                typeof object.on === "function" &&
+                typeof object.emit === "function"
+            ) {
+                object.on("leakProbe", () => client.keyspace);
+            }
+            if (object instanceof Map || object instanceof Set) {
+                stack.push(...object.values());
+                if (object instanceof Map) {
+                    stack.push(...object.keys());
+                }
+            }
+            for (const key of Reflect.ownKeys(object)) {
+                const descriptor = Object.getOwnPropertyDescriptor(object, key);
+                if (descriptor && "value" in descriptor) {
+                    stack.push(descriptor.value);
+                }
+            }
+        }
+        return tainted;
+    }
+
+    // The next tests pin the current, wrong result too: the native caches keep these objects
+    // behind strong references, so no client is collected.
+
+    it("expose-gc: a client is not collected when every metadata object holds it", async function () {
+        let tainted = 0;
+        const collected = await countCollected((client) => {
+            tainted += taint(everything(client), client);
+        });
+        assert.strictEqual(collected, 0);
+        // Each client has hundreds of metadata objects. A walk that reached only a few would
+        // prove nothing.
+        assert.isAbove(tainted / CLIENTS, 500);
+    });
+
+    it("expose-gc: a WeakMap entry keyed by a metadata object keeps the client alive", async function () {
+        const weakMap = new WeakMap();
+        const collected = await countCollected((client) => {
+            weakMap.set(client.hosts, client);
+            weakMap.set(client.hosts.values()[0], client);
+            weakMap.set(client.metadata.getKeyspace(keyspace), client);
+            weakMap.set(client.metadata.getTable(keyspace, "t"), client);
+        });
+        assert.strictEqual(collected, 0);
+    });
+
+    it("expose-gc: LegacyDefaultLoadBalancingPolicy.init keeps the client alive", async function () {
+        const collected = await countCollected(async (client) => {
+            const policy = new loadBalancing.LegacyDefaultLoadBalancingPolicy({
+                localDc: "dc1",
+            });
+            await new Promise((resolve, reject) =>
+                policy.init(client, client.hosts, (err) =>
+                    err ? reject(err) : resolve(),
+                ),
+            );
         });
         assert.strictEqual(collected, 0);
     });
