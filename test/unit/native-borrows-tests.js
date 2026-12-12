@@ -21,6 +21,21 @@ describe("Native borrows", function () {
         });
     });
 
+    describe("exclusive borrows", function () {
+        // It needs the borrow check of napi 3.17 or newer.
+        it("should reject an exclusive borrow while a shared borrow is active", function () {
+            const a = rust.testsMakeBorrowProbe(3);
+            assert.throws(
+                () =>
+                    rust.testsBorrowProbeReenter(a, () =>
+                        rust.testsBorrowProbeExclusive(a),
+                    ),
+                /cannot be borrowed mutably while another borrow is active/,
+            );
+            assert.strictEqual(rust.testsBorrowProbeExclusive(a), 3);
+        });
+    });
+
     describe("shared reference list", function () {
         it("should accept a list that holds the same External twice", function () {
             const a = rust.testsMakeBorrowProbe(4);
