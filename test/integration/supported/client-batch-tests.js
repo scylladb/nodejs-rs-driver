@@ -1171,6 +1171,93 @@ describe("Client @SERVER_API", function () {
             await client.shutdown();
         });
 
+        it("should execute concurrent prepared batches that share handles", async function () {
+            const client = newInstance();
+            const id = types.Uuid.random();
+            const queryA = `INSERT INTO ${table1} (id, time, int_sample, text_sample) VALUES (?, ?, ?, ?)`;
+            const queryB = `INSERT INTO ${table2} (id, time, text_sample, bigint_sample) VALUES (?, ?, ?, ?)`;
+            const makeBatch = (offset) => [
+                {
+                    query: queryA,
+                    params: [id, types.TimeUuid.now(), offset + 1, "a"],
+                },
+                {
+                    query: queryB,
+                    params: [id, types.TimeUuid.now(), "b", BigInt(offset + 2)],
+                },
+                {
+                    query: queryA,
+                    params: [id, types.TimeUuid.now(), offset + 3, "a"],
+                },
+            ];
+            // All batches start before any of them finishes.
+            await Promise.all(
+                [0, 10, 20, 30].map((offset) =>
+                    client.batch(makeBatch(offset), { prepare: true }),
+                ),
+            );
+            const rowsA = (
+                await client.execute(
+                    `SELECT int_sample FROM ${table1} WHERE id = ?`,
+                    [id],
+                    { prepare: true },
+                )
+            ).rows;
+            assert.strictEqual(rowsA.length, 8);
+            const rowsB = (
+                await client.execute(
+                    `SELECT bigint_sample FROM ${table2} WHERE id = ?`,
+                    [id],
+                    { prepare: true },
+                )
+            ).rows;
+            assert.strictEqual(rowsB.length, 4);
+            await client.shutdown();
+        });
+
+        it("should execute a prepared batch of the same query after a failed one", async function () {
+            const client = newInstance();
+            const id = types.Uuid.random();
+            const insert = `INSERT INTO ${table1} (id, time, int_sample) VALUES (?, ?, ?)`;
+            // The second statement has too few parameters, so the call fails.
+            await assert.rejects(
+                client.batch(
+                    [
+                        {
+                            query: insert,
+                            params: [id, types.TimeUuid.now(), 1],
+                        },
+                        { query: insert, params: [id] },
+                    ],
+                    { prepare: true },
+                ),
+            );
+            // The same handle must still work in a batch and in a single execution.
+            await client.batch(
+                [
+                    {
+                        query: insert,
+                        params: [id, types.TimeUuid.now(), 2],
+                    },
+                    {
+                        query: insert,
+                        params: [id, types.TimeUuid.now(), 3],
+                    },
+                ],
+                { prepare: true },
+            );
+            const result = await client.execute(
+                `SELECT int_sample FROM ${table1} WHERE id = ?`,
+                [id],
+                { prepare: true },
+            );
+            assert.deepStrictEqual(
+                result.rows.map((r) => r.int_sample).sort(),
+                [2, 3],
+            );
+            await client.shutdown();
+        });
+
         it("should execute a prepared counter batch when counter is true", async function () {
             const client = newInstance({
                 queryOptions: { consistency: types.consistencies.quorum },

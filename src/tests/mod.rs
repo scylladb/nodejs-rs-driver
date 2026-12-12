@@ -6,6 +6,7 @@ pub mod encoded_values_tests;
 pub mod js_results_tests;
 pub mod logging_tests;
 pub mod napi_ref_tests;
+pub mod native_borrow_tests;
 pub mod option_tests;
 pub mod page_buffer_tests;
 pub mod request_timeout_proxy_tests;

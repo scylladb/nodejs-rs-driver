@@ -173,4 +173,53 @@ describe("Client logging @SERVER_API", function () {
             await secondClient.shutdown();
         });
     });
+
+    describe("re-entrancy from a log listener", function () {
+        it("should allow native calls from inside a log listener", async function () {
+            const keyspace = helper.getRandomName("ks");
+            const table = `${keyspace}.${helper.getRandomName("tbl")}`;
+            const client = new Client(
+                Object.assign({}, helper.baseOptions, {
+                    logLevel: logLevels.trace,
+                }),
+            );
+            const pending = [];
+            let connected = false;
+            client.on("log", () => {
+                // Each call re-enters the native code from the log callback,
+                // while the request that caused the log may still be running.
+                if (connected && pending.length < 20) {
+                    pending.push(
+                        client.execute("SELECT key FROM system.local", [], {
+                            prepare: true,
+                        }),
+                        client.batch(
+                            [
+                                {
+                                    query: `INSERT INTO ${table} (id) VALUES (?)`,
+                                    params: [1],
+                                },
+                                {
+                                    query: `INSERT INTO ${table} (id) VALUES (?)`,
+                                    params: [2],
+                                },
+                            ],
+                            { prepare: true },
+                        ),
+                    );
+                }
+            });
+            await client.connect();
+            await client.execute(helper.createKeyspaceCql(keyspace, 1));
+            await client.execute(`CREATE TABLE ${table} (id int PRIMARY KEY)`);
+            connected = true;
+            await client.execute("SELECT key FROM system.local", [], {
+                prepare: true,
+            });
+            await helper.wait.until(async () => pending.length > 0);
+            // Every re-entrant call must succeed.
+            await Promise.all(pending);
+            await client.shutdown();
+        });
+    });
 });
