@@ -13,13 +13,18 @@ use crate::utils::napi_ref::NapiRef;
 use crate::utils::to_napi_obj::NamedMap;
 use napi::Env;
 use napi::bindgen_prelude::External;
-use napi::bindgen_prelude::{FnArgs, JavaScriptClassExt, JsObjectValue, Object, Reference};
+use napi::bindgen_prelude::{
+    FnArgs, JavaScriptClassExt, JsObjectValue, Object, Reference, ToNapiValue,
+};
+use napi::sys;
+use scylla::cluster::ClusterState;
 use scylla::cluster::metadata::{
     Column, ColumnKind, Keyspace, MaterializedView, Strategy, Table, UserDefinedType,
 };
 use scylla::routing::{Shard, Token};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use uuid::Uuid;
 
 /// Tags the `Record<string, KeyspaceMetadata>` handed to JS by `getAllKeyspaces`.
 pub enum KeyspaceRecord {}
@@ -275,6 +280,337 @@ impl KeyspaceWrapper {
             ConvertedResult::Ok(udt)
         })
     }
+}
+
+/// One cluster state of the Rust driver, given to JS as an `External`.
+///
+/// JS builds the JS objects of one cluster state (the hosts, the keyspaces and their schema
+/// objects) and caches them next to this handle, in `lib/metadata/cluster-snapshot.ts`. Native
+/// code keeps no JS object. A native reference to a JS object is a GC root, so a user object that
+/// hangs on a cached object would keep a dropped `Client` alive.
+///
+/// The Rust driver never changes a `ClusterState` in place. Each time the cluster state changes,
+/// it publishes a new `Arc`. So JS asks [`session_cluster_state`] if the state changed, and native
+/// code compares the `Arc` of this handle with the current one. The handle keeps its `Arc` alive,
+/// so a newer state cannot get the same address (no ABA problem).
+///
+/// When JS replaces the snapshot of a handle, it releases the handle with
+/// [`cluster_state_release`]. So the state is freed at once, and not when V8 collects the handle.
+pub struct ClusterStateHandle {
+    /// The cluster state, or `None` after [`cluster_state_release`]. Only the JS thread uses a
+    /// handle, so a `RefCell` is enough.
+    ///
+    /// Rule: no borrow of this field is alive while JS can run. JS can release the handle while a
+    /// native call reads it (see [`ClusterStateHandle::state`]), and the `borrow_mut` of the
+    /// release panics if a borrow is alive. So each borrow ends inside a method that runs no JS:
+    /// [`ClusterStateHandle::state`] and [`ClusterStateHandle::holds`]. The field is private, so
+    /// no other module can borrow it.
+    state: std::cell::RefCell<Option<Arc<ClusterState>>>,
+    /// The position of each node in `state.get_nodes_info()`, by host id. `getReplicas` names a
+    /// node by this position, and JS maps the position to its cached `Host`. Built on first use.
+    node_positions: OnceLock<HashMap<Uuid, u32>>,
+}
+
+impl ClusterStateHandle {
+    fn new(state: Arc<ClusterState>) -> Self {
+        ClusterStateHandle {
+            state: std::cell::RefCell::new(Some(state)),
+            node_positions: OnceLock::new(),
+        }
+    }
+
+    /// A clone of the cluster state of this handle.
+    ///
+    /// This returns a clone of the `Arc`, not a borrow, because native code runs JS while it reads
+    /// the state:
+    /// - For example, `cluster_state_hosts` calls the JS constructor of `Host` for each node. That
+    ///   constructor calls `super()`, and the `EventEmitter` constructor calls the hook
+    ///   `EventEmitter.init`, which user code can replace.
+    /// - That JS can read `client.hosts` again. If the Rust driver published a new cluster state
+    ///   in the meantime, `RustSession` then releases the old handle with
+    ///   [`cluster_state_release`].
+    /// - If a borrow of this handle were alive at that moment, `borrow_mut` would panic. A panic
+    ///   cannot unwind out of an N-API call, so the process would abort.
+    ///
+    /// With the clone, no borrow outlives this method. The cost is one atomic increment and one
+    /// decrement of the reference count for each native call that reads the state.
+    ///
+    /// JS reads no handle after it releases it, so the error is for a misuse of the binding only.
+    pub(crate) fn state(&self) -> ConvertedResult<Arc<ClusterState>> {
+        self.state.borrow().clone().ok_or_else(|| {
+            ConvertedError::from(make_js_error(
+                "The cluster state of this handle was released",
+            ))
+        })
+    }
+
+    /// Whether this handle holds this cluster state.
+    fn holds(&self, state: &Arc<ClusterState>) -> bool {
+        self.state
+            .borrow()
+            .as_ref()
+            .is_some_and(|held| Arc::ptr_eq(held, state))
+    }
+
+    /// The position of the node with this host id in `get_nodes_info()` of `state`, the state of
+    /// this handle, if the node is there.
+    pub(crate) fn node_position(&self, state: &ClusterState, host_id: &Uuid) -> Option<u32> {
+        self.node_positions
+            .get_or_init(|| {
+                state
+                    .get_nodes_info()
+                    .iter()
+                    .zip(0u32..)
+                    .map(|(node, position)| (node.host_id, position))
+                    .collect()
+            })
+            .get(host_id)
+            .copied()
+    }
+}
+
+impl ToNapiValue for ClusterStateHandle {
+    unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> napi::Result<sys::napi_value> {
+        unsafe { External::to_napi_value(env, External::new(val)) }
+    }
+}
+
+/// Returns a handle of the current cluster state, or `null` if it is the state of `current`.
+///
+/// JS calls this before each metadata lookup, to know if its cached objects are still valid.
+/// When nothing changed, this costs one atomic load of the driver's state and one comparison of
+/// pointers, and it creates no JS object.
+#[napi(ts_return_type = "ExternalObject<ClusterStateHandle> | null")]
+pub fn session_cluster_state(
+    session: &External<SessionWrapper>,
+    current: Option<&External<ClusterStateHandle>>,
+) -> Option<ClusterStateHandle> {
+    let state = session.inner.get_cluster_state();
+    match current {
+        Some(current) if current.holds(&state) => None,
+        _ => Some(ClusterStateHandle::new(state)),
+    }
+}
+
+/// Frees the cluster state of the handle. A later read of the handle throws.
+///
+/// JS calls this when it replaces the snapshot of the handle. Only `RustSession` holds a snapshot,
+/// so nothing reads the handle after that. The keyspace objects of the snapshot hold a handle of
+/// their own (see [`cluster_state_for_keyspaces`]). A `Host` holds its node, and a replica holds
+/// no state.
+///
+/// The `borrow_mut` below cannot panic. Each other borrow of the handle ends inside a method that
+/// runs no JS (see the `state` field), and only JS calls this function. So no borrow is alive
+/// when this runs.
+///
+/// This call can come from JS that a native call runs while it reads the same handle (see
+/// [`ClusterStateHandle::state`]). That native call holds its own clone of the `Arc`, so the state
+/// stays alive until that call ends.
+#[napi]
+pub fn cluster_state_release(state: &External<ClusterStateHandle>) {
+    state.state.borrow_mut().take();
+}
+
+/// The size that V8 counts for each handle of [`cluster_state_for_keyspaces`], in bytes.
+///
+/// `ClusterState` has no size API, and consecutive states share data. So this is a moderate
+/// guess. In a measurement with tablets, at most about 17 old states waited for a GC with this
+/// value (64 with 1 MiB), and the extra GCs took about 1% of the time of the inserts.
+const KEYSPACE_HANDLE_SIZE_HINT: usize = 4 << 20;
+
+/// Returns a new handle of the same cluster state, for the keyspace objects of one snapshot.
+///
+/// A keyspace object can keep its cluster state alive after the snapshot is replaced, until V8
+/// collects the keyspace object. V8 does not see the size of a cluster state, so it could keep
+/// many old states. This handle tells V8 that it holds [`KEYSPACE_HANDLE_SIZE_HINT`] bytes, so
+/// that V8 collects such handles sooner. napi-rs removes the hint from the count when V8 collects
+/// the handle.
+#[napi(ts_return_type = "ExternalObject<ClusterStateHandle>")]
+pub fn cluster_state_for_keyspaces(
+    state: &External<ClusterStateHandle>,
+) -> JsResult<External<ClusterStateHandle>> {
+    with_custom_error(|| {
+        ConvertedResult::Ok(External::new_with_size_hint(
+            ClusterStateHandle::new(state.state()?),
+            KEYSPACE_HANDLE_SIZE_HINT,
+        ))
+    })
+}
+
+/// The keyspace `name` of the cluster state.
+///
+/// JS calls the keyspace functions below only for a keyspace that [`cluster_state_has_keyspace`]
+/// or [`cluster_state_keyspace_names`] found in the same state, and a state never changes. So the
+/// error is for a misuse of the binding only.
+fn keyspace<'a>(state: &'a ClusterState, name: &str) -> ConvertedResult<&'a Keyspace> {
+    state.get_keyspace(name).ok_or_else(|| {
+        ConvertedError::from(make_js_error(format!(
+            "Keyspace {name} is not part of this cluster state"
+        )))
+    })
+}
+
+/// Whether the cluster state has a keyspace of this name.
+#[napi(ts_return_type = "boolean")]
+pub fn cluster_state_has_keyspace(
+    state: &External<ClusterStateHandle>,
+    name: String,
+) -> JsResult<bool> {
+    with_custom_error(|| ConvertedResult::Ok(state.state()?.get_keyspace(&name).is_some()))
+}
+
+/// The names of every keyspace of the cluster state.
+#[napi(ts_return_type = "string[]")]
+pub fn cluster_state_keyspace_names(state: &External<ClusterStateHandle>) -> JsResult<Vec<String>> {
+    with_custom_error(|| {
+        ConvertedResult::Ok(
+            state
+                .state()?
+                .keyspaces_iter()
+                .map(|(name, _keyspace)| name.to_owned())
+                .collect(),
+        )
+    })
+}
+
+/// Whether the keyspace has durable writes enabled.
+#[napi(ts_return_type = "boolean")]
+pub fn cluster_state_durable_writes(
+    state: &External<ClusterStateHandle>,
+    keyspace_name: String,
+) -> JsResult<bool> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        ConvertedResult::Ok(keyspace(&cluster_state, &keyspace_name)?.durable_writes)
+    })
+}
+
+/// Builds the replication strategy of the keyspace.
+///
+/// One of the four classes declared in `lib/metadata/strategy.ts`, constructed through that
+/// class's registered constructor; the union they form is declared there rather than derived
+/// from Rust, so it is named here explicitly.
+#[napi(ts_return_type = "import('./lib/metadata/strategy').Strategy")]
+pub fn cluster_state_strategy<'env>(
+    state: &External<ClusterStateHandle>,
+    env: &'env Env,
+    keyspace_name: String,
+) -> JsResult<JsInstance<'env, StrategyValue>> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        convert_rust_strategy(env, &keyspace(&cluster_state, &keyspace_name)?.strategy)
+            .map_err(ConvertedError::from)
+    })
+}
+
+/// Builds one table of the keyspace, or returns `null` if the keyspace has no such table.
+#[napi(ts_return_type = "import('./lib/metadata/table-metadata').TableMetadata | null")]
+pub fn cluster_state_table<'env>(
+    state: &External<ClusterStateHandle>,
+    env: &'env Env,
+    keyspace_name: String,
+    name: String,
+) -> JsResult<Option<JsInstance<'env, js_constructible_class::TableMetadata>>> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        keyspace(&cluster_state, &keyspace_name)?
+            .tables
+            .get(&name)
+            .map(|table| convert_rust_table(env, table).map_err(ConvertedError::from))
+            .transpose()
+    })
+}
+
+/// Builds every table of the keyspace, keyed by table name.
+#[napi(ts_return_type = "Record<string, import('./lib/metadata/table-metadata').TableMetadata>")]
+pub fn cluster_state_tables<'env>(
+    state: &External<ClusterStateHandle>,
+    env: &'env Env,
+    keyspace_name: String,
+) -> JsResult<NamedMap<String, JsInstance<'env, js_constructible_class::TableMetadata>>> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        let tables = keyspace(&cluster_state, &keyspace_name)?
+            .tables
+            .iter()
+            .map(|(name, table)| Ok((name.clone(), convert_rust_table(env, table)?)))
+            .collect::<ConvertedResult<HashMap<_, _>>>()?;
+        ConvertedResult::Ok(NamedMap::new(tables))
+    })
+}
+
+/// Builds one materialized view of the keyspace, or returns `null` if there is no such view.
+#[napi(ts_return_type = "import('./lib/metadata/materialized-view').MaterializedView | null")]
+pub fn cluster_state_view<'env>(
+    state: &External<ClusterStateHandle>,
+    env: &'env Env,
+    keyspace_name: String,
+    name: String,
+) -> JsResult<Option<JsInstance<'env, js_constructible_class::MaterializedView>>> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        keyspace(&cluster_state, &keyspace_name)?
+            .views
+            .get(&name)
+            .map(|view| convert_rust_materialized_view(env, view).map_err(ConvertedError::from))
+            .transpose()
+    })
+}
+
+/// Builds every materialized view of the keyspace, keyed by view name.
+#[napi(
+    ts_return_type = "Record<string, import('./lib/metadata/materialized-view').MaterializedView>"
+)]
+pub fn cluster_state_views<'env>(
+    state: &External<ClusterStateHandle>,
+    env: &'env Env,
+    keyspace_name: String,
+) -> JsResult<NamedMap<String, JsInstance<'env, js_constructible_class::MaterializedView>>> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        let views = keyspace(&cluster_state, &keyspace_name)?
+            .views
+            .iter()
+            .map(|(name, view)| Ok((name.clone(), convert_rust_materialized_view(env, view)?)))
+            .collect::<ConvertedResult<HashMap<_, _>>>()?;
+        ConvertedResult::Ok(NamedMap::new(views))
+    })
+}
+
+/// Builds one user-defined type of the keyspace, or returns `null` if there is no such type.
+#[napi(ts_return_type = "import('./lib/metadata/user-defined-type').Udt | null")]
+pub fn cluster_state_udt<'env>(
+    state: &External<ClusterStateHandle>,
+    env: &'env Env,
+    keyspace_name: String,
+    name: String,
+) -> JsResult<Option<JsInstance<'env, js_constructible_class::Udt>>> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        keyspace(&cluster_state, &keyspace_name)?
+            .user_defined_types
+            .get(&name)
+            .map(|udt| convert_rust_udt(env, udt).map_err(ConvertedError::from))
+            .transpose()
+    })
+}
+
+/// Builds every user-defined type of the keyspace, keyed by type name.
+#[napi(ts_return_type = "Record<string, import('./lib/metadata/user-defined-type').Udt>")]
+pub fn cluster_state_udts<'env>(
+    state: &External<ClusterStateHandle>,
+    env: &'env Env,
+    keyspace_name: String,
+) -> JsResult<NamedMap<String, JsInstance<'env, js_constructible_class::Udt>>> {
+    with_custom_error(|| {
+        let cluster_state = state.state()?;
+        let udts = keyspace(&cluster_state, &keyspace_name)?
+            .user_defined_types
+            .iter()
+            .map(|(name, udt)| Ok((name.clone(), convert_rust_udt(env, udt)?)))
+            .collect::<ConvertedResult<HashMap<_, _>>>()?;
+        ConvertedResult::Ok(NamedMap::new(udts))
+    })
 }
 
 /// Maps a `ColumnKind` to the numeric discriminant expected by the JS-side enum:
