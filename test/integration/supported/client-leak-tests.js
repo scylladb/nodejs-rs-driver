@@ -11,14 +11,29 @@ const CLIENTS = 5;
  * Creates and connects `CLIENTS` clients, calls `attach` on each, and drops them
  * (`attach` decides whether to call `shutdown()`). Returns the indexes of the clients that a
  * full gc did NOT collect.
+ *
+ * With `connectFails`, each `connect()` must reject, and `attach` runs after the rejection.
  */
-async function survivors(attach) {
+async function survivors(
+    attach,
+    { options = helper.baseOptions, connectFails = false } = {},
+) {
     const collected = new Set();
     const registry = new FinalizationRegistry((index) => collected.add(index));
     for (let i = 0; i < CLIENTS; i++) {
         await (async () => {
-            const client = new Client(helper.baseOptions);
-            await client.connect();
+            const client = new Client(options);
+            let error = null;
+            try {
+                await client.connect();
+            } catch (e) {
+                error = e;
+            }
+            assert.strictEqual(
+                error !== null,
+                connectFails,
+                `connect() ${connectFails ? "did not fail" : `failed: ${error}`}`,
+            );
             await attach(client);
             registry.register(client, i);
         })();
@@ -40,8 +55,8 @@ async function countCollected(attach) {
 }
 
 /** Fails with a message that names the survivors, so that a leak is hard to miss. */
-async function assertAllCollected(attach, what) {
-    const left = await survivors(attach);
+async function assertAllCollected(attach, what, survivorOptions) {
+    const left = await survivors(attach, survivorOptions);
     assert.deepStrictEqual(
         left,
         [],
@@ -197,5 +212,30 @@ describe("Client collection", function () {
             table.cap = () => client.keyspace;
         });
         assert.strictEqual(collected, 0);
+    });
+
+    it("expose-gc: a client whose connect() failed on a wrong data center is collected", async function () {
+        // The session is built, then the check of the local data center fails.
+        await assertAllCollected(
+            () => {},
+            "connect() failed: wrong data center",
+            {
+                options: {
+                    ...helper.baseOptions,
+                    localDataCenter: "no-such-dc",
+                },
+                connectFails: true,
+            },
+        );
+    });
+
+    it("expose-gc: a client whose connect() failed on a closed port is collected", async function () {
+        await assertAllCollected(() => {}, "connect() failed: closed port", {
+            options: {
+                ...helper.baseOptions,
+                contactPoints: ["127.0.0.1:1"],
+            },
+            connectFails: true,
+        });
     });
 });
