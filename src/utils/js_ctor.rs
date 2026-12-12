@@ -164,6 +164,10 @@ macro_rules! define_js_ctor {
         class_name: $class_name:ident,
     ) => {
         $(#[$doc])*
+        #[expect(
+            clippy::disallowed_types,
+            reason = "a class constructor is a module singleton, and the module cache of Node.js holds it too"
+        )]
         static $static_name: Mutex<Option<HashMap<usize, FunctionRef<(), ()>>>> =
             Mutex::new(None);
 
@@ -176,6 +180,10 @@ macro_rules! define_js_ctor {
             #[napi(ts_arg_type = "new (...args: any[]) => any")] ctor: Function<(), ()>,
             env: Env,
         ) -> napi::Result<()> {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a class constructor is a module singleton, and the module cache of Node.js holds it too"
+            )]
             let ctor_ref = ctor.create_ref()?;
             let key = env.raw() as usize;
             {

@@ -17,14 +17,29 @@ use crate::utils::js_ctor::{
 use crate::utils::js_instance::JsInstance;
 use crate::utils::to_napi_obj::CopyableBuffer;
 
-/// A live handle to a node of the Rust driver's cluster state.
-///
-/// Everything else a `Host` exposes is a snapshot: the address, datacenter, rack and host id are
-/// copied out of the `Node` when the `Host` is built. Liveness cannot be snapshotted the same
-/// way. Holding the `Arc<Node>` lets the value be read afresh on every call.
-#[napi]
-pub struct NodeHandle {
-    inner: Arc<Node>,
+pub use node_handle::NodeHandle;
+
+/// `#[napi]` generates `JavaScriptClassExt::into_reference` for each class, and that method names
+/// the banned `Reference`. The `#[expect]` must be on a module, because the generated impl is not
+/// inside the struct. The module holds the struct only: the `impl` block of the methods is outside,
+/// so the `#[expect]` does not allow a method that takes or keeps a `Reference`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "napi generates into_reference for the class, and nothing calls it"
+)]
+mod node_handle {
+    use scylla::cluster::Node;
+    use std::sync::Arc;
+
+    /// A live handle to a node of the Rust driver's cluster state.
+    ///
+    /// Everything else a `Host` exposes is a snapshot: the address, datacenter, rack and host id
+    /// are copied out of the `Node` when the `Host` is built. Liveness cannot be snapshotted the
+    /// same way. Holding the `Arc<Node>` lets the value be read afresh on every call.
+    #[napi]
+    pub struct NodeHandle {
+        pub(super) inner: Arc<Node>,
+    }
 }
 
 #[napi]
