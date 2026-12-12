@@ -52,8 +52,38 @@ pub struct ClusterStateHandle {
     node_positions: OnceLock<HashMap<Uuid, u32>>,
 }
 
+/// The number of handles that hold a cluster state: made, and not yet released or dropped.
+/// The tests read it with `tests_live_cluster_states`.
+#[cfg(feature = "tests")]
+pub(crate) static LIVE_STATES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// Counts a handle that starts or stops holding a state, for the tests.
+fn count_live_state(started: bool) {
+    #[cfg(feature = "tests")]
+    {
+        use std::sync::atomic::Ordering;
+        if started {
+            LIVE_STATES.fetch_add(1, Ordering::Relaxed);
+        } else {
+            LIVE_STATES.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+    #[cfg(not(feature = "tests"))]
+    let _ = started;
+}
+
+impl Drop for ClusterStateHandle {
+    fn drop(&mut self) {
+        if self.state.get_mut().is_some() {
+            count_live_state(false);
+        }
+    }
+}
+
 impl ClusterStateHandle {
     fn new(state: Arc<ClusterState>) -> Self {
+        count_live_state(true);
         ClusterStateHandle {
             state: std::cell::RefCell::new(Some(state)),
             node_positions: OnceLock::new(),
@@ -149,7 +179,9 @@ pub fn session_cluster_state(
 /// stays alive until that call ends.
 #[napi]
 pub fn cluster_state_release(state: &External<ClusterStateHandle>) {
-    state.state.borrow_mut().take();
+    if state.state.borrow_mut().take().is_some() {
+        count_live_state(false);
+    }
 }
 
 /// The size that V8 counts for each handle of [`cluster_state_for_keyspaces`], in bytes.

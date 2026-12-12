@@ -1,6 +1,7 @@
 pub mod casync_tests;
 pub mod client_routes_proxy_tests;
 pub mod client_routes_tests;
+pub mod cluster_state_tests;
 pub mod ddl_test_helpers;
 pub mod encoded_values_tests;
 pub mod js_ctor_tests;
