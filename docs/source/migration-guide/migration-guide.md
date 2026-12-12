@@ -405,6 +405,21 @@ re-implementing its functionality. You do not have to update your code to migrat
 
 This policy was deprecated in the `cassandra-driver`, and for this reason was removed from this driver.
 
+## Authentication providers
+
+### Not supported authentication providers
+
+The following authentication providers of the `cassandra-driver` are not supported:
+
+- `DseGssapiAuthProvider`
+- `DsePlainTextAuthProvider`
+
+The `auth` module still exports both classes. But their constructors and the static methods
+of `DseGssapiAuthProvider` throw a `ReferenceError` at runtime.
+
+The TypeScript declarations do not have these classes. As a result, TypeScript rejects each use
+at compile time.
+
 ## Metadata
 
 ### Hosts
