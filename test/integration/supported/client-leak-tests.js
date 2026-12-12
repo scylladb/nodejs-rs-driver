@@ -1,0 +1,156 @@
+"use strict";
+
+const { assert } = require("chai");
+const Client = require("../../../lib/client");
+const { Token } = require("../../../lib/token");
+const helper = require("../../test-helper");
+
+const CLIENTS = 5;
+
+/**
+ * Creates and connects `CLIENTS` clients, calls `attach` on each, and drops them
+ * (`attach` decides whether to call `shutdown()`). Returns the indexes of the clients that a
+ * full gc did NOT collect.
+ */
+async function survivors(attach) {
+    const collected = new Set();
+    const registry = new FinalizationRegistry((index) => collected.add(index));
+    for (let i = 0; i < CLIENTS; i++) {
+        await (async () => {
+            const client = new Client(helper.baseOptions);
+            await client.connect();
+            await attach(client);
+            registry.register(client, i);
+        })();
+    }
+    // No event tells when V8 has collected a client, so the 50 rounds are a budget, not a time
+    // window. Each round yields one task after the GC, because V8 runs the `FinalizationRegistry`
+    // callbacks, and Node.js runs the finalizers of native objects, only in a later task. A
+    // finalizer can free the last reference to more objects, so a chain needs several rounds.
+    for (let i = 0; i < 50; i++) {
+        global.gc();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return [...Array(CLIENTS).keys()].filter((i) => !collected.has(i));
+}
+
+/** Fails with a message that names the survivors, so that a leak is hard to miss. */
+async function assertAllCollected(attach, what) {
+    const left = await survivors(attach);
+    assert.deepStrictEqual(
+        left,
+        [],
+        `LEAK: ${left.length} of ${CLIENTS} clients were not collected after a full gc (${what}). ` +
+            "A dropped Client must always be collectable: something reachable from native memory " +
+            "(a cached Host, HostMap, metadata object, or a native callback) holds it.",
+    );
+}
+
+describe("Client collection", function () {
+    this.timeout(300000);
+    const keyspace = helper.getRandomName("ks");
+    const table = `${keyspace}.t`;
+
+    before(async function () {
+        await new Promise((resolve, reject) =>
+            helper.ccmHelper.start(1)((err) => (err ? reject(err) : resolve())),
+        );
+        const setup = new Client(helper.baseOptions);
+        await setup.connect();
+        await helper.ddl(
+            setup,
+            helper.keyspaceDefinitionWithTabletsDisabled(
+                setup,
+                `CREATE KEYSPACE ${keyspace} WITH replication = {'class': 'NetworkTopologyStrategy', 'replication_factor': 1}`,
+            ),
+        );
+        await helper.ddl(
+            setup,
+            `CREATE TABLE ${table} (id int PRIMARY KEY, v text)`,
+        );
+        await setup.shutdown();
+    });
+    after(helper.ccmHelper.remove);
+
+    beforeEach(function () {
+        if (!global.gc) {
+            console.warn("Test skipped: To run this test add --expose-gc flag");
+            this.skip();
+        }
+    });
+
+    /**
+     * Touches every part of the public API that builds or caches an object.
+     *
+     * RULE: a pull request that adds a public API (a method, an event, a cached object)
+     * adds a line here. A cycle that this workload never reaches is a cycle that this
+     * test cannot see.
+     */
+    async function useEverything(client) {
+        const insert = `INSERT INTO ${table} (id, v) VALUES (?, ?)`;
+        const select = `SELECT * FROM ${table}`;
+
+        // Execution paths.
+        await client.execute("SELECT * FROM system.local");
+        await client.execute(insert, [1, "a"], { prepare: true });
+        await client.execute(`${select} WHERE id = ?`, [1], { prepare: true });
+        await client.batch(
+            [
+                { query: insert, params: [2, "b"] },
+                { query: insert, params: [3, "c"] },
+            ],
+            { prepare: true },
+        );
+        await new Promise((resolve, reject) =>
+            client.eachRow(
+                select,
+                [],
+                { fetchSize: 1 },
+                () => {},
+                (err) => (err ? reject(err) : resolve()),
+            ),
+        );
+        // eslint-disable-next-line no-unused-vars
+        for await (const row of client.stream(select, [], { fetchSize: 1 })) {
+            // Reading the rows is the whole point.
+        }
+
+        // Hosts.
+        for (const host of client.hosts.values()) {
+            host.address;
+            host.isUp();
+        }
+
+        // Metadata, built twice: the second pass reads the caches.
+        for (let pass = 0; pass < 2; pass++) {
+            client.metadata.getKeyspaces();
+            client.metadata.getKeyspace(keyspace);
+            client.metadata.getTable(keyspace, "t");
+            client.metadata.getReplicas(keyspace, "t", new Token(1n));
+            client.metadata.getTokenRanges();
+        }
+
+        // A full gc in the middle: the cached objects must stay usable after it.
+        global.gc();
+        client.metadata.getTable(keyspace, "t");
+        client.hosts.values();
+
+        // A listener on the client itself is a plain JS cycle: it must not keep the client.
+        client.on("log", () => client.keyspace);
+    }
+
+    it("expose-gc: a connected client with no use is collected", async function () {
+        await assertAllCollected(() => {}, "connected, no use");
+    });
+
+    it("expose-gc: a fully used client is collected without shutdown()", async function () {
+        await assertAllCollected(useEverything, "used, no shutdown()");
+    });
+
+    it("expose-gc: a fully used client is collected after shutdown()", async function () {
+        await assertAllCollected(async (client) => {
+            await useEverything(client);
+            await client.shutdown();
+        }, "used, then shutdown()");
+    });
+});
