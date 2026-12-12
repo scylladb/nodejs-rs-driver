@@ -2,7 +2,6 @@
 
 import errors = require("./errors");
 import type { PreparedInfo } from "./new-utils";
-import type { ExecutionOptions } from "./execution-options";
 
 /**
  * A callback that only reports whether the operation failed.
@@ -334,48 +333,6 @@ function adaptNamedParamsPrepared(
         paramsArray[i] = params[name];
     }
     return paramsArray;
-}
-
-/**
- * Adapts the associative-array of parameters and hints for simple statements
- * into Arrays based on the (arbitrary) position of the keys.
- * @returns Returns an array of
- * parameters and the keys as an associative array.
- */
-function adaptNamedParamsWithHints(
-    params: Array<any> | { [key: string]: any } | null | undefined,
-    execOptions: ExecutionOptions,
-): {
-    params: Array<any> | null | undefined;
-    namedParameters: boolean;
-    keyIndexes: { [key: string]: number } | null;
-} {
-    if (!params || Array.isArray(params)) {
-        // The parameters is an Array or there isn't parameter
-        return { params: params, namedParameters: false, keyIndexes: null };
-    }
-
-    const keys = Object.keys(params);
-    const paramsArray = new Array(keys.length);
-    const hints = new Array(keys.length);
-    const userHints: { [key: string]: any } =
-        execOptions.getHints() || emptyObject;
-    const keyIndexes: { [key: string]: number } = {};
-
-    for (let i = 0; i < keys.length; i++) {
-        const key = keys[i];
-        // As lower cased identifiers
-        paramsArray[i] = {
-            name: key.toLowerCase(),
-            value: (params as { [key: string]: any })[key],
-        };
-        hints[i] = userHints[key];
-        keyIndexes[key] = i;
-    }
-
-    execOptions.setHints(hints);
-
-    return { params: paramsArray, namedParameters: true, keyIndexes };
 }
 
 /**
@@ -1230,7 +1187,6 @@ const exportedEmptyArray: ReadonlyArray<any> = Object.freeze([]);
 
 export {
     adaptNamedParamsPrepared,
-    adaptNamedParamsWithHints,
     allocBuffer,
     allocBufferUnsafe,
     allocBufferFromArray,
