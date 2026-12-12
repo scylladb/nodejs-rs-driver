@@ -68,6 +68,12 @@ The following option is no longer supported:
 
 - `graphOptions`: those options configure DSx specific features, that are not supported in this driver
 
+### `ExecutionOptions.setHints()` is removed
+
+The `cassandra-driver` declared `ExecutionOptions.setHints()`, an internal setter for the type hints
+of the query parameters. This driver does not have it. To give the type hints, use the query option
+`hints`, for example `client.execute(query, params, { hints: ["text", "int"] })`.
+
 ## Request deadlines
 
 The Apache `cassandra-driver` applies `readTimeout` separately to each
