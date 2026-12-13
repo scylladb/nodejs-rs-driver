@@ -35,7 +35,7 @@ describe("InetAddress", function () {
             assert.strictEqual(val.version, 6);
             assert.strictEqual(
                 val.toString(),
-                "aabb::eeff:11:2233:4455:6677:8899",
+                "aabb:0:eeff:11:2233:4455:6677:8899",
             );
             val = new InetAddress(
                 utils.allocBufferFromString(
@@ -118,7 +118,7 @@ describe("InetAddress", function () {
     describe("fromString()", function () {
         it("should parse IPv6 string representation", function () {
             [
-                "aabb::eeff:11:2233:4455:6677:8899",
+                "aabb:0:eeff:11:2233:4455:6677:8899",
                 "aabb:1:eeff:11:2233:4455:6677:8899",
                 "aabb:1:eeff:11:2233:4455:6677:8899",
                 "::1:11:2233:4455:aa:bb",
@@ -222,6 +222,73 @@ describe("InetAddress", function () {
                     message: "InetAddress length is read-only",
                 },
             );
+        });
+    });
+    describe("#toString() zero-run compression", function () {
+        const fromGroups = (groups) => {
+            const buffer = Buffer.alloc(16);
+            groups.forEach((g, i) => buffer.writeUInt16BE(g, i * 2));
+            return new InetAddress(buffer);
+        };
+        // [groups, expected string]
+        const cases = [
+            // A shorter run must not leave a stale start for the next one.
+            [[0, 0, 1, 0, 1, 1, 1, 1], "::1:0:1:1:1:1"],
+            [[0x2001, 0, 0, 1, 0, 1, 1, 1], "2001::1:0:1:1:1"],
+            // The longest run is at the end. The shorter run before it is kept.
+            [[0, 1, 0, 1, 0, 0, 0, 0], "0:1:0:1::"],
+            // Among equal runs, the first one is chosen.
+            [[1, 0, 0, 1, 0, 0, 1, 1], "1::1:0:0:1:1"],
+            // A single zero group is not shortened.
+            [[1, 1, 1, 1, 1, 0, 1, 0], "1:1:1:1:1:0:1:0"],
+        ];
+        for (const [groups, expected] of cases) {
+            it(`should print ${expected}`, function () {
+                assert.strictEqual(fromGroups(groups).toString(), expected);
+            });
+        }
+
+        // Reference: the WHATWG URL serializer follows rfc5952 4.2 for IPv6
+        // hosts. It is compared on every zero / non-zero pattern of 8 groups.
+        const urlReference = (groups) =>
+            new URL(
+                `http://[${groups.map((g) => g.toString(16)).join(":")}]/`,
+            ).hostname.slice(1, -1);
+        it("should match the rfc5952 form for every zero pattern", function () {
+            for (const nonZero of [1, 0xabcd]) {
+                for (let mask = 0; mask < 256; mask++) {
+                    const groups = Array.from({ length: 8 }, (_, i) =>
+                        (mask >> i) & 1 ? nonZero : 0,
+                    );
+                    const address = fromGroups(groups);
+                    const text = address.toString();
+                    assert.strictEqual(text, urlReference(groups));
+                    assert.ok(
+                        InetAddress.fromString(text)
+                            .getBuffer()
+                            .equals(address.getBuffer()),
+                        text,
+                    );
+                }
+            }
+        });
+        it("should read a single zero group written as ::", function () {
+            // Older versions and cassandra-driver print this form.
+            const address = InetAddress.fromString(
+                "aabb::eeff:11:2233:4455:6677:8899",
+            );
+            assert.strictEqual(
+                address.getBuffer().toString("hex"),
+                "aabb0000eeff00112233445566778899",
+            );
+            assert.strictEqual(
+                address.toString(),
+                "aabb:0:eeff:11:2233:4455:6677:8899",
+            );
+        });
+        it("should use the same string in toJSON()", function () {
+            const address = fromGroups([0, 0, 1, 0, 1, 1, 1, 1]);
+            assert.strictEqual(JSON.stringify(address), '"::1:0:1:1:1:1"');
         });
     });
 });
