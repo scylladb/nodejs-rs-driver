@@ -658,11 +658,14 @@ class SslOptions {
      * pfx is an alternative to providing key and cert individually.
      * PFX is usually encrypted, if it is, passphrase will be used to decrypt it.
      *
+     * Must be a `Buffer` with the bytes of the file, for example `fs.readFileSync(path)`.
+     * A string throws a `TypeError`.
+     *
      * Only a single cert chain is currently supported by the driver.
      *
      * This is equivalent to setting both `cert` and `key` fields
      */
-    pfx?: string | Buffer;
+    pfx?: Buffer;
 
     /**
      * Optionally affect the OpenSSL protocol behavior, which is not usually necessary.
@@ -1198,6 +1201,14 @@ function convertTlsVersion(value: SecureVersion): rust.TlsVersion {
 }
 
 /**
+ * A field is present when it is neither undefined nor null.
+ * This is how the Rust layer decides that a field is set.
+ */
+function isPresent(value: unknown): boolean {
+    return value !== undefined && value !== null;
+}
+
+/**
  * Normalizes SSL options to be passed to the Rust layer.
  * The SslOptions class can have values as multiple types,
  * while the Rust code expects a specific format.
@@ -1237,8 +1248,14 @@ function normalizeSslOptions(
         normalized.key = normalizeKey(normalized.key, "key");
     }
 
-    if (normalized.pfx) {
-        normalized.pfx = normalizeKey(normalized.pfx, "pfx");
+    // A string cannot hold the bytes of a PFX: Node encodes it as UTF-8 before
+    // parsing, so no string form of a DER file loads.
+    // The Buffer goes to Rust unchanged. Turning it into a string would
+    // re-encode every byte >= 0x80 as UTF-8.
+    if (isPresent(normalized.pfx) && !Buffer.isBuffer(normalized.pfx)) {
+        throw new TypeError(
+            `Unexpected type for pfx. Expected to be a buffer, got ${typeof normalized.pfx}`,
+        );
     }
 
     if (normalized.minVersion) {
@@ -1253,21 +1270,39 @@ function normalizeSslOptions(
         normalized.secureOptions = BigInt(normalized.secureOptions);
     }
 
-    // The options require that the number of keys and certs match
+    // "Present" means neither undefined nor null: this is how the Rust layer
+    // decides that a field is set, so an empty value counts as set too.
+    // The options require that the number of keys and certs match.
     // While we only support a single cert and key for now, we need check for situations
     // where only one of them is provided.
-    // We double negate the values, to convert them to booleans
-    if ((normalized.cert ? 1 : 0) ^ (normalized.key ? 1 : 0)) {
+    const hasCert = isPresent(normalized.cert);
+    const hasKey = isPresent(normalized.key);
+    const hasPfx = isPresent(normalized.pfx);
+    if (hasCert !== hasKey) {
         throw new errors.ArgumentError(
             "Both cert and key must be provided together in sslOptions.",
         );
     }
 
     // We can check only with cert, as we ensure cert is provided when and only when the key is provided.
-    if (!!normalized.pfx && !!normalized.cert) {
+    if (hasPfx && hasCert) {
         throw new errors.ArgumentError(
             "Only one of (pfx) or (cert with key) must be provided in sslOptions.",
         );
+    }
+
+    // An empty cert would leave the connection without a client certificate,
+    // and an empty key would fail only at connect().
+    if (hasCert && normalized.cert.length === 0) {
+        throw new errors.ArgumentError("cert must not be empty in sslOptions.");
+    }
+
+    if (hasKey && normalized.key.length === 0) {
+        throw new errors.ArgumentError("key must not be empty in sslOptions.");
+    }
+
+    if (hasPfx && normalized.pfx.length === 0) {
+        throw new errors.ArgumentError("pfx must not be empty in sslOptions.");
     }
 
     return normalized;

@@ -3,7 +3,7 @@ use std::fmt::Debug;
 use std::sync::Arc;
 use std::time::Duration;
 
-use napi::bindgen_prelude::BigInt;
+use napi::bindgen_prelude::{BigInt, Buffer, FromNapiValue};
 use openssl::pkcs12::Pkcs12;
 use openssl::pkey::PKey;
 use openssl::ssl::{
@@ -38,6 +38,27 @@ pub enum TlsVersion {
     Tlsv1_3,
 }
 
+/// The raw bytes of a PFX file, copied out of a JS `Buffer`.
+///
+/// `napi`'s `Buffer` implements neither `PartialEq` nor `Eq`, which `SslOptions` derives.
+/// It has no `Debug` impl, so the key material cannot reach a log by accident.
+#[derive(PartialEq, Eq)]
+pub struct PfxBytes(pub Vec<u8>);
+
+impl FromNapiValue for PfxBytes {
+    /// # Safety
+    ///
+    /// Valid pointer to napi env must be provided
+    unsafe fn from_napi_value(
+        env: napi::sys::napi_env,
+        napi_val: napi::sys::napi_value,
+    ) -> napi::Result<Self> {
+        // Caller of this function ensures a valid pointer to napi env is provided
+        let buffer = unsafe { Buffer::from_napi_value(env, napi_val) }?;
+        Ok(PfxBytes(buffer.to_vec()))
+    }
+}
+
 // We assume here, that for the fields that allow multiple types on the JS side,
 // they will be converted to a type specified here, before passing to Rust side.
 #[rustfmt::skip] // fmt splits each field definition into multiple lines
@@ -55,7 +76,7 @@ pub struct SslOptions {
     max_version, maxVersion: TlsVersion,
     min_version, minVersion: TlsVersion,
     passphrase, passphrase: String,
-    pfx, pfx: String,
+    pfx, pfx: PfxBytes,
     secure_options, secureOptions: BigInt,
     reject_unauthorized, rejectUnauthorized: bool,
 });
@@ -277,7 +298,7 @@ fn configure_ssl(options: &SslOptions) -> ConvertedResult<Option<OpenSsl010Confi
             ssl_connector_builder.set_private_key(&pkey)?;
         }
         (Some(pfx_data), None, None) => {
-            let pfx_bytes = pfx_data.as_bytes();
+            let pfx_bytes: &[u8] = &pfx_data.0;
 
             // If the user didn't provide a passphrase, this can mean one of two things:
             // 1. The PFX is not encrypted.
@@ -285,6 +306,14 @@ fn configure_ssl(options: &SslOptions) -> ConvertedResult<Option<OpenSsl010Confi
             // In the first case, we will successfully parse such PFX with "" passphrase.
             // In the second case appropriate error will be returned from parse2 method.
             let passphrase = options.passphrase.as_deref().unwrap_or("");
+            // rust-openssl calls `CString::new(..).unwrap()` in many places, for example in
+            // `Pkcs12::parse2`. It assumes a valid C string, so it panics on a NUL character,
+            // and our `panic = "abort"` turns that panic into a process abort.
+            if passphrase.contains('\0') {
+                return Err(ConvertedError::from(make_js_error(
+                    "The passphrase of a pfx must not contain a NUL character",
+                )));
+            }
             let pkcs12 = Pkcs12::from_der(pfx_bytes)?;
             let parsed = pkcs12.parse2(passphrase)?;
 
@@ -304,7 +333,11 @@ fn configure_ssl(options: &SslOptions) -> ConvertedResult<Option<OpenSsl010Confi
         // No configuration is valid configuration
         (None, None, None) => {}
         _ => {
-            panic!("Invalid pfx / cert combination. Should be enforced on JS side.")
+            // JS validation prevents this. A panic would abort the whole process,
+            // so we return an error instead.
+            return Err(ConvertedError::from(make_js_error(
+                "Invalid pfx / cert / key combination: provide either pfx, or both cert and key",
+            )));
         }
     };
 

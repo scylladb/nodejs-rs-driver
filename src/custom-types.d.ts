@@ -64,7 +64,7 @@ export interface SslOptions {
   maxVersion?: TlsVersion
   minVersion?: TlsVersion
   passphrase?: string
-  pfx?: string
+  pfx?: Buffer
   secureOptions?: bigint
   rejectUnauthorized?: boolean
 }
