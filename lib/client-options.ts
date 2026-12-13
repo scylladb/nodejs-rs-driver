@@ -680,8 +680,13 @@ class SslOptions {
     secureOptions?: number;
 
     /**
-     * If true the server will reject any connection which is not authorized
-     * with the list of supplied CAs. This option only has an effect if requestCert is true.
+     * If true, the driver verifies the certificate of each node against the trusted
+     * CA certificates (see `ca`), and the connection fails when the check fails.
+     * The certificate must also contain the IP address of the node in its subject
+     * alternative names, because the driver connects to each node by its IP address.
+     * This is the hostname verification of the driver: it compares the IP address,
+     * not a DNS name.
+     * If false, the driver does not verify the certificate.
      *
      * Corresponds to [SSL_CTX_set_verify](https://docs.openssl.org/master/man3/SSL_CTX_set_verify/)
      * @default true
