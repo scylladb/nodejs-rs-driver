@@ -71,12 +71,12 @@ const { Client } = require('@scylladb/driver');
 
 Common SSL options:
 
-| Option               | Description                                                   |
-|----------------------|---------------------------------------------------------------|
-| `ca`                 | CA certificate (Buffer or string) to verify the server cert  |
-| `cert`               | Client certificate for mutual TLS authentication             |
-| `key`                | Client private key for mutual TLS authentication             |
-| `rejectUnauthorized` | Whether to reject connections with invalid certificates       |
+| Option               | Description                                                               |
+|----------------------|---------------------------------------------------------------------------|
+| `ca`                 | CA certificate (Buffer or string) to verify the server cert              |
+| `cert`               | Client certificate for mutual TLS authentication                         |
+| `key`                | Client private key for mutual TLS authentication                         |
+| `rejectUnauthorized` | Whether to reject connections with invalid certificates (default: `true`) |
 
 ## Using Both Authentication and SSL
 
