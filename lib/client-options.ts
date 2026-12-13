@@ -351,7 +351,8 @@ export interface ClientOptions {
      * Client-to-node ssl options. When set the driver will use the secure layer.
      * You can specify cert, ca, ... options named after the Node.js `tls.connect()` options.
      *
-     * It uses the same default values as Node.js `tls.connect()`
+     * The Rust driver makes each TLS connection with OpenSSL, not with the Node.js `tls` module.
+     * So some default values differ from Node.js `tls.connect()`: see {@link SslOptions}.
      * [TODO: For now, only limited subset of ssl options is supported]
      */
     sslOptions?: SslOptions;
