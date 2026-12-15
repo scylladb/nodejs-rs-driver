@@ -28,6 +28,19 @@ describe("Tuple", function () {
                 "(" + id.toString() + "," + decimal.toString() + ",0)",
             );
         });
+        it("should use the toString of an element, also for a boxed Symbol", function () {
+            assert.strictEqual(
+                new Tuple(Object(Symbol("x"))).toString(),
+                "(Symbol(x))",
+            );
+        });
+        it("should use toString and not Symbol.toPrimitive of an element", function () {
+            const element = {
+                [Symbol.toPrimitive]: () => "primitive",
+                toString: () => "string",
+            };
+            assert.strictEqual(new Tuple(element).toString(), "(string)");
+        });
     });
     describe("#toJSON()", function () {
         it("should return the string of the elements surrounded by square brackets", function () {
