@@ -781,15 +781,15 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "myst-parser", specifier = ">=5.0.0" },
-    { name = "pygments", specifier = ">=2.18.0" },
-    { name = "redirects-cli", specifier = ">=0.1.3" },
-    { name = "sphinx", specifier = ">=9.0" },
-    { name = "sphinx-autobuild", specifier = ">=2025.4.8" },
-    { name = "sphinx-js", specifier = ">=3.2.2" },
-    { name = "sphinx-multiversion-scylla", specifier = ">=0.3.8" },
-    { name = "sphinx-scylladb-theme", specifier = ">=1.9.3" },
-    { name = "sphinx-sitemap", specifier = ">=2.9.0" },
+    { name = "myst-parser", specifier = ">=5.0.0,<6" },
+    { name = "pygments", specifier = ">=2.18.0,<3" },
+    { name = "redirects-cli", specifier = ">=0.1.3,<1" },
+    { name = "sphinx", specifier = ">=9.0,<10" },
+    { name = "sphinx-autobuild", specifier = ">=2025.4.8,<2026" },
+    { name = "sphinx-js", specifier = ">=3.2.2,<6" },
+    { name = "sphinx-multiversion-scylla", specifier = ">=0.3.8,<1" },
+    { name = "sphinx-scylladb-theme", specifier = ">=1.9.3,<2" },
+    { name = "sphinx-sitemap", specifier = ">=2.9.0,<3" },
 ]
 
 [[package]]
