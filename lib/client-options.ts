@@ -603,8 +603,10 @@ class SslOptions {
      * agreement. Set to auto to select the curve automatically. Use
      * crypto.getCurves() to obtain a list of available curve names. On
      * recent releases, openssl ecparam -list_curves will also display the
-     * name and description of each available elliptic curve. Default:
-     * tls.DEFAULT_ECDH_CURVE.
+     * name and description of each available elliptic curve.
+     *
+     * **Default:** the default group list of OpenSSL. A change of
+     * `tls.DEFAULT_ECDH_CURVE` has no effect.
      *
      * corresponds to [SSL_CTX_set1_curves](https://docs.openssl.org/master/man3/SSL_CTX_set1_curves/)
      */
