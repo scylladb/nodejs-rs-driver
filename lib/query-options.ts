@@ -14,7 +14,12 @@ export interface QueryOptions {
     /**
      * Determines if the driver must retrieve the following result pages automatically.
      *
-     * This setting is only considered by the [Client#eachRow()]{@link Client#eachRow} method. For more information,
+     * This setting is only considered by the [Client#eachRow()]{@link Client#eachRow} method.
+     *
+     * Deprecated for [Client#stream()]{@link Client#stream}: the setting is ignored there, because the stream
+     * applies its own backpressure when it fetches the next page.
+     *
+     * For more information,
      * check the
      * [paging results documentation]{@link https://docs.datastax.com/en/developer/nodejs-driver/latest/features/paging/}.
      */
