@@ -124,7 +124,8 @@ The following options remain unchanged:
 
 - `contactPoints`
 - `keyspace`
-- `credentials`
+- `credentials` (except together with `authProvider`, see
+  [below](#credentials-together-with-authprovider))
 - `credentials.username`
 - `credentials.password`
 - `applicationName`
@@ -179,6 +180,20 @@ The following option is new, with no `cassandra-driver` equivalent:
   allocates a new buffer for this request, and logs a warning once for each `Client`. Raise it if
   your params are often larger. See [Large params](../statements/parameterized-queries.md#large-params).
   Defaults to `65536` (64 KiB).
+
+### `credentials` together with `authProvider`
+
+`cassandra-driver` ignores `credentials` when `authProvider` is set.
+This driver throws a `TypeError` from the `Client` constructor when both are set.
+Set only one of them.
+
+### `PlainTextAuthProvider` needs a username and a password
+
+`cassandra-driver` accepts a `PlainTextAuthProvider` with an unset username
+and password, and connects to a cluster without authentication.
+This driver throws a `TypeError` from the `Client` constructor when the
+username or the password is not a string.
+A client that does not need authentication can leave out `authProvider`.
 
 ## Client internal members
 
