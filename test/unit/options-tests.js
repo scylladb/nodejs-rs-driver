@@ -105,6 +105,33 @@ describe("Client options", function () {
         });
     });
 
+    describe("encoding.useBigIntAsVarint", function () {
+        const withValue = (value) => ({
+            contactPoints: ["127.0.0.1"],
+            encoding: { useBigIntAsVarint: value },
+        });
+
+        it("accepts true and no value", function () {
+            assert.strictEqual(
+                extend(withValue(true)).encoding.useBigIntAsVarint,
+                true,
+            );
+            assert.strictEqual(
+                extend({ contactPoints: ["127.0.0.1"] }).encoding
+                    .useBigIntAsVarint,
+                true,
+            );
+        });
+
+        it("rejects false, because Integer was removed", function () {
+            assert.throws(
+                () => extend(withValue(false)),
+                TypeError,
+                /useBigIntAsVarint: false is unsupported/,
+            );
+        });
+    });
+
     describe("encoding.maxRetainedParamsBufferSize", function () {
         const withSize = (size) => ({
             contactPoints: ["127.0.0.1"],

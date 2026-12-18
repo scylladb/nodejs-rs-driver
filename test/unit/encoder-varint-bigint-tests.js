@@ -3,26 +3,21 @@
 const { assert } = require("chai");
 const Encoder = require("../../lib/encoder");
 const types = require("../../lib/types");
+const { GrowableBuffer } = require("../../lib/growable-buffer");
+const { appendVarintAsBigInt } = require("../../lib/varint");
 
 const varint = { code: types.dataTypes.varint };
 
 // A varint is the two's complement of the value, in big-endian order, with any number of bytes.
 describe("Encoder decoding varint as BigInt", function () {
     const encoder = new Encoder(4, { encoding: { useBigIntAsVarint: true } });
-    const integerEncoder = new Encoder(4, {
-        encoding: { useBigIntAsVarint: false },
-    });
     const decode = (bytes) => encoder.decode(bytes, varint);
 
     // The correct values of random bytes, computed without the decoder under test:
-    // - fromHex reads the bytes as one hexadecimal number, then applies the sign.
-    //   This is the definition of the varint format.
-    // - fromInteger uses the decoder of Integer mode, which shares no code with
-    //   the decoder under test.
+    // fromHex reads the bytes as one hexadecimal number, then applies the sign.
+    // This is the definition of the varint format.
     const fromHex = (bytes) =>
         BigInt.asIntN(bytes.length * 8, BigInt("0x" + bytes.toString("hex")));
-    const fromInteger = (bytes) =>
-        BigInt(integerEncoder.decode(bytes, varint).toString());
 
     // The same bytes for each run.
     let seed = 99;
@@ -95,7 +90,6 @@ describe("Encoder decoding varint as BigInt", function () {
                 const hex = bytes.toString("hex");
                 const value = decode(bytes);
                 assert.strictEqual(value, fromHex(bytes), hex);
-                assert.strictEqual(value, fromInteger(bytes), hex);
             }
         }
     });
@@ -129,11 +123,6 @@ describe("Encoder decoding varint as BigInt", function () {
                 const value = decode(bytes);
                 // The values are too long to print.
                 assert.isTrue(value === fromHex(bytes), label);
-                // Integer.toString does not end for a value of 2^1024 or more.
-                // Thus, fromInteger can check only values of up to 128 bytes.
-                if (length <= 128) {
-                    assert.isTrue(value === fromInteger(bytes), label);
-                }
             }
         }
     });
@@ -164,6 +153,57 @@ describe("Encoder decoding varint as BigInt", function () {
                 // The values are too long to print.
                 assert.isTrue(decode(bytes) === expected, label);
             }
+        }
+    });
+});
+
+// The writer of a safe integer does not use the shifts of a BigInt. The tests check
+// the values around each limit of a byte count, and around 2^53, against the definition:
+// the shortest two's complement.
+describe("Encoder encoding varint as BigInt", function () {
+    const encoder = new Encoder(4, { encoding: { useBigIntAsVarint: true } });
+
+    // The bytes of a value from its hexadecimal digits, without the writer under test.
+    const shortest = (n) => {
+        let length = 1;
+        while (
+            n < -(1n << BigInt(8 * length - 1)) ||
+            n >= 1n << BigInt(8 * length - 1)
+        ) {
+            length++;
+        }
+        return BigInt.asUintN(8 * length, n)
+            .toString(16)
+            .padStart(2 * length, "0");
+    };
+
+    it("writes the shortest form around each limit of a byte count and around 2^53", function () {
+        const values = [0n, 1n, -1n];
+        for (let bits = 7n; bits <= 64n; bits++) {
+            const limit = 1n << bits;
+            for (const delta of [-2n, -1n, 0n, 1n, 2n]) {
+                values.push(limit + delta, -limit + delta);
+            }
+        }
+        for (const n of values) {
+            assert.strictEqual(
+                encoder.encode(n, varint).toString("hex"),
+                shortest(n),
+                n.toString(),
+            );
+        }
+    });
+
+    it("writes a value that is not at the start of the buffer", function () {
+        const out = new GrowableBuffer(4);
+        for (const n of [2n ** 52n + 1n, -(2n ** 52n) - 1n, 2n ** 47n, 5n]) {
+            const start = 3;
+            const end = appendVarintAsBigInt(out, start, n);
+            assert.strictEqual(
+                out.buffer.subarray(start, end).toString("hex"),
+                shortest(n),
+                n.toString(),
+            );
         }
     });
 });
