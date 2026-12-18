@@ -179,6 +179,33 @@ describe("Duration", function () {
             });
         });
     });
+    describe("fromString() with malformed standard format", function () {
+        [
+            "1h xyz 30m",
+            "1h,30m",
+            "1h30",
+            "1hfoo",
+            "1.5h",
+            "abc",
+            "",
+            "-",
+            "5",
+            "10 days",
+        ].forEach(function (input) {
+            it(`throws for ${JSON.stringify(input)}`, function () {
+                const source = input.startsWith("-")
+                    ? input.substring(1)
+                    : input;
+                assert.throws(
+                    () => Duration.fromString(input),
+                    (err) =>
+                        err instanceof TypeError &&
+                        err.message ===
+                            `Unable to convert '${source}' to a duration`,
+                );
+            });
+        });
+    });
     describe("#toString()", function () {
         it("should return the standard representation", function () {
             values.forEach(function (item) {
