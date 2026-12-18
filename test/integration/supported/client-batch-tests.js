@@ -259,7 +259,7 @@ describe("Client @SERVER_API", function () {
         });
         vit("2.0", "should use hints when provided", function (done) {
             const client = newInstance({
-                encoding: { useBigIntAsLong: false, useBigIntAsVarint: false },
+                encoding: { useBigIntAsLong: false },
             });
             const id1 = types.Uuid.random();
             const id2 = types.Uuid.random();
@@ -392,7 +392,7 @@ describe("Client @SERVER_API", function () {
             const id1 = types.Uuid.random();
             const id2 = types.Uuid.random();
             const client = newInstance({
-                encoding: { useBigIntAsLong: false, useBigIntAsVarint: false },
+                encoding: { useBigIntAsLong: false },
             });
             const timestamp = types.Long.fromString("1428311323417123");
             const queries = [

@@ -1,11 +1,12 @@
 "use strict";
 
 const assert = require("assert");
-const { Integer, BigDecimal } = require("../../lib/types");
+const Encoder = require("../../lib/encoder");
+const { BigDecimal, dataTypes } = require("../../lib/types");
 
 /**
  * Gets the bytes of a CQL varint, with BigInt: the shortest big-endian
- * two's complement of the value. It is the reference for Integer.toBuffer.
+ * two's complement of the value. It is the reference for the writers.
  * @param {bigint} n
  * @returns {Buffer}
  */
@@ -58,10 +59,11 @@ function testValues() {
     return values;
 }
 
-describe("Integer.toBuffer", function () {
+describe("Encoder encoding varint", function () {
     it("gives the shortest two's complement of the value", function () {
+        const encoder = new Encoder(4, {});
         for (const n of testValues()) {
-            const bytes = Integer.toBuffer(Integer.fromString(n.toString()));
+            const bytes = encoder.encode(n, { code: dataTypes.varint });
             assert.strictEqual(
                 bytes.toString("hex"),
                 varintBytes(n).toString("hex"),
@@ -76,10 +78,7 @@ describe("BigDecimal.toBuffer", function () {
         const next = randomUint32(655);
         for (const n of testValues()) {
             const scale = next() | 0;
-            const value = new BigDecimal(
-                Integer.fromString(n.toString()),
-                scale,
-            );
+            const value = new BigDecimal(n, scale);
             const expected = Buffer.alloc(4);
             expected.writeInt32BE(scale, 0);
             assert.strictEqual(

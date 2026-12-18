@@ -59,7 +59,6 @@ export type CqlValue =
   | Buffer
   | Date
   | Long
-  | types.Integer
   | types.BigDecimal
   | types.Uuid
   | types.InetAddress

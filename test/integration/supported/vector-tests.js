@@ -25,7 +25,7 @@ vdescribe(["5.0.0", "scylla"], "Vector tests", function () {
         const setupInfo = helper.setup(1, {
             keyspace: keyspace,
             clientOptions: {
-                encoding: { useBigIntAsLong: false, useBigIntAsVarint: false },
+                encoding: { useBigIntAsLong: false },
             },
             queries: [createUdtCql, createTableCql],
         });
