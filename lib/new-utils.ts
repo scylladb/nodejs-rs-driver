@@ -148,7 +148,7 @@ class PreparedInfo {
     handle: ExternalObject<PreparedStatementWrapper>;
     /**
      * Converted result columns, reused while the result metadata of the handle stays the same.
-     * Goal: avoid N-API conversion cost of result metadata. See {@link ResultColumnsCache}.
+     * Goal: avoid N-API conversion cost of result metadata. See `ResultColumnsCache`.
      */
     resultColumns = new ResultColumnsCache();
 

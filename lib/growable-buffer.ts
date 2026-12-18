@@ -19,7 +19,6 @@ export const DEFAULT_MAX_RETAINED_FRAME_SIZE = 64 * 1024;
  * Writers call {@link ensure} before each write, and then write into {@link buffer}.
  * Thus, read {@link buffer} again after each call to {@link ensure}:
  * the call can replace it with a larger buffer.
- * @internal
  * @ignore
  */
 export class GrowableBuffer {

@@ -23,7 +23,7 @@ export interface ColumnMetadata {
  * An instance of a native class costs more N-API work: on creation, and on each method call.
  * This class gives the result the same methods that the native class had.
  * Each method calls one Rust function with the `External`.
- * @internal
+ * @ignore
  */
 export class RustResult {
     readonly #inner: rust.ExternalObject<rust.QueryResultWrapper>;
@@ -93,7 +93,7 @@ interface ResultColumns {
  * Rust tags each result of the handle with a metadata generation.
  * The same generation means the same column names and types,
  * so the converted columns are reused until the generation changes.
- * @internal
+ * @ignore
  */
 export class ResultColumnsCache {
     #generation: number | undefined;

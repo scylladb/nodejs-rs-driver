@@ -38,6 +38,7 @@ type PreparedHandleWithBindMetadata = [
  *   Do not make these methods `async`.
  * - Rust copies the frame before the native call returns.
  * @internal
+ * @ignore
  */
 export class RustSession {
     readonly #inner: rust.ExternalObject<rust.SessionWrapper>;

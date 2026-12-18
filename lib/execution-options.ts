@@ -315,13 +315,6 @@ class ExecutionOptions {
     }
 
     /**
-     * @abstract
-     * @internal
-     * @ignore
-     */
-    setHints(hints: Array<any>): void {}
-
-    /**
      * Sets the keyspace for the execution.
      * @ignore
      * @internal
@@ -679,11 +672,6 @@ class DefaultExecutionOptions extends ExecutionOptions {
      */
     setCustomPayload(payload: CustomPayload): void {
         this.#customPayload = payload;
-    }
-
-    /** @internal */
-    setHints(hints: Array<any>): void {
-        this.#hints = hints;
     }
 
     /** @internal */

@@ -61,6 +61,11 @@ describe("API", function () {
         assert.strictEqual(api.types.logLevels.error, "error");
         assert.strictEqual(api.types.logLevels.off, "off");
     });
+
+    it("should not expose getDataTypeNameByCode on types", function () {
+        // The encoder uses this function, but it is not public.
+        assert.strictEqual(api.types.getDataTypeNameByCode, undefined);
+    });
 });
 
 function checkConstructor(module, constructorName) {

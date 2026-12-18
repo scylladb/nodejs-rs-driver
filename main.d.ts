@@ -23,7 +23,9 @@ export { auth, metadata, metrics, policies, tracker, types };
 export { Host, HostMap };
 export type { Replica };
 export { ExecutionOptions };
-export { ClientOptions, SslOptions, ClientRoutesProxy };
+export { ClientOptions, ClientRoutesProxy };
+// main.js has no SslOptions value: the class is used only as the type of an option.
+export type { SslOptions };
 export { QueryOptions };
 export { ExecutionProfile };
 
