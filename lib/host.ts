@@ -1,6 +1,5 @@
 "use strict";
 
-import events = require("events");
 import net = require("node:net");
 import Uuid = require("./types/uuid");
 import rust = require("../index");
@@ -23,9 +22,8 @@ function hostIdToString(buffer: Buffer): string {
 
 /**
  * Represents a Cassandra node.
- * @extends EventEmitter
  */
-class Host extends events.EventEmitter {
+class Host {
     /**
      * Gets the ip address and port number of the node.
      *
@@ -74,7 +72,6 @@ class Host extends events.EventEmitter {
         hostId: Buffer,
         node: rust.NodeHandle,
     ) {
-        super();
         this.#node = node;
         this.address = address;
         this.cassandraVersion = null;
@@ -137,9 +134,8 @@ interface Replica {
  * Represents an associative-array of {@link Host hosts} that can be iterated.
  * It creates an internal copy when adding or removing, making it safe to iterate using the values()
  * method within async operations.
- * @extends events.EventEmitter
  */
-class HostMap extends events.EventEmitter {
+class HostMap {
     #hostsById: Record<string, Host>;
     #idByIp: Map<string, string>;
     #values: readonly Host[] | null;
@@ -158,8 +154,6 @@ class HostMap extends events.EventEmitter {
      * @ignore
      */
     constructor(items: Record<string, Host>) {
-        super();
-
         // Host instances keyed by the hex-encoded bytes of their host id, handed over
         // already-built from Rust.
         this.#hostsById = items;
@@ -175,15 +169,6 @@ class HostMap extends events.EventEmitter {
             get: () => this.values().length,
             enumerable: true,
         });
-
-        /**
-         * Emitted when a host is added to the map
-         * @event HostMap#add
-         */
-        /**
-         * Emitted when a host is removed from the map
-         * @event HostMap#remove
-         */
     }
 
     /**

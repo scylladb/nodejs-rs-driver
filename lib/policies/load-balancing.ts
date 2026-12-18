@@ -391,10 +391,6 @@ class LegacyDefaultLoadBalancingPolicy extends LoadBalancingPolicy {
         this.#client = client;
         this.#hosts = hosts;
 
-        // Clean local host cache
-        this.#hosts.on("add", () => (this.#filteredHosts = null));
-        this.#hosts.on("remove", () => (this.#filteredHosts = null));
-
         try {
             setLocalDc(this, client, this.#hosts);
         } catch (err) {
