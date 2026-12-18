@@ -239,6 +239,28 @@ This also changes:
 
 To compare addresses, use `InetAddress.equals()`, not the strings.
 
+## Values out of the 64-bit range
+
+A `bigint`, `counter` or `timestamp` value must fit in a signed 64-bit integer.
+The Apache `cassandra-driver` stores a value that does not fit as a different value.
+For example, with `encoding.useBigIntAsLong: true`, it stores `2n ** 64n + 5n` as `5`.
+With `false`, it stores `2 ** 64` as the largest 64-bit integer.
+
+This driver throws a `TypeError` for an integer that does not fit. Which inputs the driver checks depends on `encoding.useBigIntAsLong`:
+- **`true` (the default):**
+  - `bigint` and `counter`: a `BigInt`, or a string of decimal digits.
+    A number is not accepted in this mode, whatever its value.
+  - `timestamp`: a `BigInt`, or a number.
+    A number that is not an integer (`NaN`, `Infinity`, `-Infinity` or a fraction) throws a `RangeError`,
+    because the driver converts it with `BigInt()`.
+- **`false`:**
+  - `bigint` and `counter`: a number (also `NaN`, `Infinity` and `-Infinity`), a string of decimal digits,
+    or an unsigned `Long` above the largest signed value.
+  - `timestamp`: the same numbers and `Long` values as `bigint`.
+
+A `Date` for a `timestamp` is always in range.
+The range checks of `int`, `smallint` and `tinyint` are not changed.
+
 ## Subclassing driver base classes
 
 Some base classes that were constructor functions in the `cassandra-driver` are now
