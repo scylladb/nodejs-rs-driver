@@ -12,9 +12,9 @@ use crate::utils::js_instance::JsInstance;
 use crate::utils::to_napi_obj::{CopyableBuffer, NamedMap};
 
 /// Zero-sized marker types naming each JS class that Rust constructs directly.
-/// They exist only to parametrize `JsInstance` and, in turn, `NapiRef`.
+/// They exist only to parametrize `JsInstance`.
 pub mod js_constructible_class {
-    /// Test-only marker for `TestJsClass(name, value)`, used by `crate::tests::napi_ref_tests`.
+    /// Test-only marker for `TestJsClass(name, value)`, used by `crate::tests::js_ctor_tests`.
     pub enum TestJsClass {}
     pub enum ColumnMetadata {}
     pub enum TableMetadata {}
@@ -28,7 +28,6 @@ pub mod js_constructible_class {
     pub enum NetworkTopologyStrategy {}
     pub enum LocalStrategy {}
     pub enum OtherStrategy {}
-    pub enum HostMap {}
     pub enum TracingEvent {}
     pub enum QueryTrace {}
 }
@@ -54,13 +53,6 @@ pub(crate) type HostCtorArgs<'a> = FnArgs<(
     CopyableBuffer<'a>,
     NodeHandle,
 )>;
-
-/// Arguments passed to `HostMap(items)`.
-///
-/// `items` is an already-built `Record<string, Host>`, keyed by the hex-encoded bytes of each
-/// host's id.
-type HostMapCtorArgs<'a> =
-    FnArgs<(NamedMap<String, JsInstance<'a, js_constructible_class::Host>>,)>;
 
 /// Columns of a table/materialized view, as an already-built `Record<string, ColumnMetadata>`.
 type ColumnsArg<'a> = NamedMap<&'a str, JsInstance<'a, js_constructible_class::ColumnMetadata>>;
@@ -172,6 +164,10 @@ macro_rules! define_js_ctor {
         class_name: $class_name:ident,
     ) => {
         $(#[$doc])*
+        #[expect(
+            clippy::disallowed_types,
+            reason = "a class constructor is a module singleton, and the module cache of Node.js holds it too"
+        )]
         static $static_name: Mutex<Option<HashMap<usize, FunctionRef<(), ()>>>> =
             Mutex::new(None);
 
@@ -184,6 +180,10 @@ macro_rules! define_js_ctor {
             #[napi(ts_arg_type = "new (...args: any[]) => any")] ctor: Function<(), ()>,
             env: Env,
         ) -> napi::Result<()> {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a class constructor is a module singleton, and the module cache of Node.js holds it too"
+            )]
             let ctor_ref = ctor.create_ref()?;
             let key = env.raw() as usize;
             {
@@ -246,7 +246,7 @@ macro_rules! define_js_ctor {
 
 #[cfg(feature = "tests")]
 define_js_ctor!(
-    /// `TestJsClass(name, value)` - test-only class used by `crate::tests::napi_ref_tests`.
+    /// `TestJsClass(name, value)` - test-only class used by `crate::tests::js_ctor_tests`.
     static_name: TEST_JS_CLASS_CTOR,
     register_fn: register_test_js_class_ctor,
     build_fn: build_test_js_class,
@@ -316,16 +316,6 @@ define_js_ctor!(
     build_fn: build_host,
     args: HostCtorArgs<'_>,
     class_name: Host,
-);
-
-define_js_ctor!(
-    /// `HostMap(items)`
-    /// `items` is an already-built `Map<string, Host>`.
-    static_name: HOST_MAP_CTOR,
-    register_fn: register_host_map_ctor,
-    build_fn: build_host_map,
-    args: HostMapCtorArgs<'_>,
-    class_name: HostMap,
 );
 
 define_js_ctor!(

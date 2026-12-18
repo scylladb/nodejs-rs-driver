@@ -131,12 +131,23 @@ impl ResultMetadataTracker {
     }
 }
 
-/// Wrapper for the information required in the ResultSet.columns field
-#[napi]
-pub struct MetaColumnWrapper {
-    pub ksname: String,
-    pub tablename: String,
-    pub name: String,
+pub use meta_column::MetaColumnWrapper;
+
+/// `#[napi]` generates `JavaScriptClassExt::into_reference` for each class, and that method names
+/// the banned `Reference`. The `#[expect]` must be on a module, because the generated impl is not
+/// inside the struct.
+#[expect(
+    clippy::disallowed_types,
+    reason = "napi generates into_reference for the class, and nothing calls it"
+)]
+mod meta_column {
+    /// Wrapper for the information required in the ResultSet.columns field
+    #[napi]
+    pub struct MetaColumnWrapper {
+        pub ksname: String,
+        pub tablename: String,
+        pub name: String,
+    }
 }
 
 /// Shares the driver's page bytes with a Node.js Buffer until JavaScript releases it.

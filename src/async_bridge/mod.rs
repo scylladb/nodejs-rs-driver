@@ -156,6 +156,10 @@ pub fn init_async_bridge(env: Env) -> JsResult<()> {
         // We also have to use callback with matching type, to ensure everything runs correctly.
         let noop_fn = env.create_function::<(), ()>("asyncBridgeNoop", noop_callback_c_callback)?;
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the TSFN wraps a no-op function that no JS code gets"
+        )]
         let tsfn = noop_fn
             .build_threadsafe_function::<()>()
             // We will manually ref/unref this tsfn based on whether we have outstanding futures.
