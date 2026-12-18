@@ -645,7 +645,8 @@ class SslOptions {
      * of `'TLSv1.3'`, `'TLSv1.2'`, `'TLSv1.1'`, or `'TLSv1'`. It is not recommended to use
      * less than TLSv1.2, but it may be required for interoperability.
      *
-     * **Default:** `'TLSv1.2'`
+     * **Default:** none. The driver sets no minimum, so OpenSSL and its system
+     * configuration decide.
      *
      * **Warning:** In Node.js it was possible to modify default values using CLI options.
      */
