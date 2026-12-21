@@ -1044,6 +1044,11 @@ function validateSocketOptions(
  * @private
  */
 function validateAuthenticationOptions(options: ClientOptions): void {
+    if (options.authProvider && options.credentials) {
+        throw new TypeError(
+            "options.credentials and options.authProvider cannot both be set",
+        );
+    }
     if (!options.authProvider) {
         const credentials = options.credentials;
         if (credentials) {
@@ -1061,6 +1066,14 @@ function validateAuthenticationOptions(options: ClientOptions): void {
     } else if (!(options.authProvider instanceof auth.AuthProvider)) {
         throw new TypeError(
             "options.authProvider must be an instance of AuthProvider",
+        );
+    } else if (
+        options.authProvider instanceof auth.PlainTextAuthProvider &&
+        (typeof options.authProvider.username !== "string" ||
+            typeof options.authProvider.password !== "string")
+    ) {
+        throw new TypeError(
+            "PlainTextAuthProvider username and password must be a string",
         );
     }
 }
@@ -1375,6 +1388,9 @@ function setRustOptions(options: ClientOptions): rust.SessionOptions {
     rustOptions.clientId = options.id;
     rustOptions.keyspace = options.keyspace;
     rustOptions.localDataCenter = options.localDataCenter;
+    // The validation guarantees that `credentials` and `authProvider` are not
+    // both set. A `credentials` object or a `PlainTextAuthProvider` has a
+    // username and a password. A `NoAuthProvider` has neither, and sends none.
     if (options.credentials) {
         rustOptions.credentialsUsername = options.credentials.username;
         rustOptions.credentialsPassword = options.credentials.password;

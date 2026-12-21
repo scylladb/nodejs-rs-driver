@@ -574,16 +574,17 @@ describe("clientOptions", function () {
                 }),
             );
         });
-        it("should use the authProvider when both credentials and authProvider are defined", () => {
-            const authProvider = new auth.PlainTextAuthProvider("a", "b");
-
-            const options = clientOptions.extend({
-                contactPoints,
-                authProvider,
-                credentials: { username: "c", password: "d" },
-            });
-
-            assert.strictEqual(options.authProvider, authProvider);
+        it("should throw when both credentials and authProvider are defined", () => {
+            assert.throws(
+                () =>
+                    clientOptions.extend({
+                        contactPoints,
+                        authProvider: new auth.PlainTextAuthProvider("a", "b"),
+                        credentials: { username: "c", password: "d" },
+                    }),
+                TypeError,
+                /options\.credentials and options\.authProvider cannot both be set/,
+            );
         });
     });
     describe("#defaultOptions()", function () {
