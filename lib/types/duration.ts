@@ -34,6 +34,8 @@ const nanosPerHour = BigInt(60) * nanosPerMinute;
 const daysPerWeek = 7;
 const monthsPerYear = 12;
 const standardRegex = /(\d+)(y|mo|w|d|h|s|ms|us|µs|ns|m)/gi;
+// The whole input must be one or more units, with nothing between or around them.
+const standardFullRegex = /^(?:\d+(?:y|mo|w|d|h|s|ms|us|µs|ns|m))+$/i;
 const iso8601Regex =
     /P((\d+)Y)?((\d+)M)?((\d+)D)?(T((\d+)H)?((\d+)M)?((\d+)S)?)?/;
 const iso8601WeekRegex = /P(\d+)W/;
@@ -298,10 +300,13 @@ class Duration {
  * @private
  */
 function parseStandardFormat(isNegative: boolean, source: string): Duration {
+    if (!standardFullRegex.test(source)) {
+        throw new TypeError(`Unable to convert '${source}' to a duration`);
+    }
     const builder = new Builder(isNegative);
     standardRegex.lastIndex = 0;
     let matches;
-    while ((matches = standardRegex.exec(source)) && matches.length <= 3) {
+    while ((matches = standardRegex.exec(source))) {
         builder.add(matches[1], matches[2]);
     }
     return builder.build();
