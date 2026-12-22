@@ -633,7 +633,8 @@ class SslOptions {
      * Optionally set the maximum TLS version to allow. One
      * of `'TLSv1.3'`, `'TLSv1.2'`, `'TLSv1.1'`, or `'TLSv1'`.
      *
-     * **Default:** `'TLSv1.3'`
+     * **Default:** none. The driver sets no maximum, so OpenSSL and its system
+     * configuration decide.
      *
      * **Warning:** In Node.js it was possible to modify default values using CLI options.
      * This is not possible here.
@@ -645,7 +646,8 @@ class SslOptions {
      * of `'TLSv1.3'`, `'TLSv1.2'`, `'TLSv1.1'`, or `'TLSv1'`. It is not recommended to use
      * less than TLSv1.2, but it may be required for interoperability.
      *
-     * **Default:** `'TLSv1.2'`
+     * **Default:** none. The driver sets no minimum, so OpenSSL and its system
+     * configuration decide.
      *
      * **Warning:** In Node.js it was possible to modify default values using CLI options.
      */
