@@ -351,7 +351,8 @@ export interface ClientOptions {
      * Client-to-node ssl options. When set the driver will use the secure layer.
      * You can specify cert, ca, ... options named after the Node.js `tls.connect()` options.
      *
-     * It uses the same default values as Node.js `tls.connect()`
+     * The Rust driver makes each TLS connection with OpenSSL, not with the Node.js `tls` module.
+     * So some default values differ from Node.js `tls.connect()`: see {@link SslOptions}.
      * [TODO: For now, only limited subset of ssl options is supported]
      */
     sslOptions?: SslOptions;
@@ -602,8 +603,10 @@ class SslOptions {
      * agreement. Set to auto to select the curve automatically. Use
      * crypto.getCurves() to obtain a list of available curve names. On
      * recent releases, openssl ecparam -list_curves will also display the
-     * name and description of each available elliptic curve. Default:
-     * tls.DEFAULT_ECDH_CURVE.
+     * name and description of each available elliptic curve.
+     *
+     * **Default:** the default group list of OpenSSL. A change of
+     * `tls.DEFAULT_ECDH_CURVE` has no effect.
      *
      * corresponds to [SSL_CTX_set1_curves](https://docs.openssl.org/master/man3/SSL_CTX_set1_curves/)
      */
@@ -630,7 +633,8 @@ class SslOptions {
      * Optionally set the maximum TLS version to allow. One
      * of `'TLSv1.3'`, `'TLSv1.2'`, `'TLSv1.1'`, or `'TLSv1'`.
      *
-     * **Default:** `'TLSv1.3'`
+     * **Default:** none. The driver sets no maximum, so OpenSSL and its system
+     * configuration decide.
      *
      * **Warning:** In Node.js it was possible to modify default values using CLI options.
      * This is not possible here.
@@ -642,7 +646,8 @@ class SslOptions {
      * of `'TLSv1.3'`, `'TLSv1.2'`, `'TLSv1.1'`, or `'TLSv1'`. It is not recommended to use
      * less than TLSv1.2, but it may be required for interoperability.
      *
-     * **Default:** `'TLSv1.2'`
+     * **Default:** none. The driver sets no minimum, so OpenSSL and its system
+     * configuration decide.
      *
      * **Warning:** In Node.js it was possible to modify default values using CLI options.
      */
@@ -679,8 +684,13 @@ class SslOptions {
     secureOptions?: number;
 
     /**
-     * If true the server will reject any connection which is not authorized
-     * with the list of supplied CAs. This option only has an effect if requestCert is true.
+     * If true, the driver verifies the certificate of each node against the trusted
+     * CA certificates (see `ca`), and the connection fails when the check fails.
+     * The certificate must also contain the IP address of the node in its subject
+     * alternative names, because the driver connects to each node by its IP address.
+     * This is the hostname verification of the driver: it compares the IP address,
+     * not a DNS name.
+     * If false, the driver does not verify the certificate.
      *
      * Corresponds to [SSL_CTX_set_verify](https://docs.openssl.org/master/man3/SSL_CTX_set_verify/)
      * @default true
