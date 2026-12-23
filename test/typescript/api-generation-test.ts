@@ -8,8 +8,8 @@ import {
     policies,
     tracker,
     types,
-} from "../../main";
-import * as root from "../../main";
+} from "@scylladb/driver";
+import * as root from "@scylladb/driver";
 
 let counter: number = 0;
 
@@ -25,8 +25,8 @@ export function generate(): void {
     console.log(`  
 'use strict';
   
-import { auth, concurrent, errors, mapping, metadata, metrics, policies, tracker, types } from "../../main";
-import * as root from "../../main";
+import { auth, concurrent, errors, mapping, metadata, metrics, policies, tracker, types } from "@scylladb/driver";
+import * as root from "@scylladb/driver";
 
 export async function generatedFn() {
   let n:number;

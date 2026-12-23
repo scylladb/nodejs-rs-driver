@@ -1,4 +1,4 @@
-import { types, Client } from "../../main";
+import { types, Client } from "@scylladb/driver";
 import Uuid = types.Uuid;
 import TimeUuid = types.TimeUuid;
 import Long = types.Long;
@@ -21,6 +21,9 @@ async function myTest(): Promise<void> {
     let rs: ResultSet;
 
     types.protocolVersion.isSupported(types.protocolVersion.v4);
+
+    // @ts-expect-error The encoder uses this function, but the types module does not export it.
+    types.getDataTypeNameByCode({ code: types.dataTypes.int });
 
     // logLevels enum
     let ll: types.logLevels;

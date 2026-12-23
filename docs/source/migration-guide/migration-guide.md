@@ -68,6 +68,12 @@ The following option is no longer supported:
 
 - `graphOptions`: those options configure DSx specific features, that are not supported in this driver
 
+### `ExecutionOptions.setHints()` is removed
+
+The `cassandra-driver` declared `ExecutionOptions.setHints()`, an internal setter for the type hints
+of the query parameters. This driver does not have it. To give the type hints, use the query option
+`hints`, for example `client.execute(query, params, { hints: ["text", "int"] })`.
+
 ## Request deadlines
 
 The Apache `cassandra-driver` applies `readTimeout` separately to each
@@ -413,6 +419,21 @@ re-implementing its functionality. You do not have to update your code to migrat
 #### IdempotenceAwareRetryPolicy
 
 This policy was deprecated in the `cassandra-driver`, and for this reason was removed from this driver.
+
+## Authentication providers
+
+### Not supported authentication providers
+
+The following authentication providers of the `cassandra-driver` are not supported:
+
+- `DseGssapiAuthProvider`
+- `DsePlainTextAuthProvider`
+
+The `auth` module still exports both classes. But their constructors and the static methods
+of `DseGssapiAuthProvider` throw a `ReferenceError` at runtime.
+
+The TypeScript declarations do not have these classes. As a result, TypeScript rejects each use
+at compile time.
 
 ## Metadata
 

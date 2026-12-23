@@ -119,6 +119,10 @@ class ResultSet {
      */
     declare columnsCache?: ResultColumnsCache;
 
+    /**
+     * Only the driver creates result sets.
+     * @internal
+     */
     constructor(
         result: RustResult,
         encoder: Encoder,

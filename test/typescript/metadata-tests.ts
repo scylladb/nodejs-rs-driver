@@ -1,4 +1,11 @@
-import { Client, Host, Replica, metadata, token, types } from "../../main";
+import {
+    Client,
+    Host,
+    Replica,
+    metadata,
+    token,
+    types,
+} from "@scylladb/driver";
 import TableMetadata = metadata.TableMetadata;
 import QueryTrace = metadata.QueryTrace;
 import KeyspaceMetadata = metadata.KeyspaceMetadata;
