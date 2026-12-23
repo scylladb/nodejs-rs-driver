@@ -492,6 +492,28 @@ raw `Buffer`.
 
 If your code called any of these, remove the call, as there is no plan to support them in the future.
 
+#### `Host` and `HostMap` emit no events, and each cluster state gives new objects
+
+In the `cassandra-driver`, `client.hosts` was one `HostMap` for the life of the client. The
+`HostMap` emitted `add` and `remove` events, and each `Host` emitted `up` and `down` events.
+
+In the ScyllaDB Node.js RS Driver:
+
+- The driver emits no event on a `Host` or a `HostMap`. Both are still an `EventEmitter`, so
+  `on()` works, but the driver never calls the listener.
+- `client.hosts` is a snapshot of one cluster state. After a new cluster state comes,
+  `client.hosts` gives a new `HostMap` with new `Host` objects. A listener or a property that you
+  put on the old objects stays on the old objects.
+- A new cluster state comes after each change of the topology or of the schema. It can also come
+  with no change of the cluster:
+  - With tablets, a new cluster state comes each time the driver learns new tablets of a table.
+    This occurs during ordinary queries, also soon after `connect()`.
+  - Each time the driver reads all the metadata again, for example after it opens a new control
+    connection, it publishes a new cluster state.
+
+So do not keep a listener or your own state on these objects. To see the current cluster, read
+`client.hosts` again.
+
 ### Tokens
 
 #### `newToken()` now requires a keyspace and table
