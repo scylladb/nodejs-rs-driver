@@ -47,7 +47,7 @@ the upload token from the repository's settings on Codecov.
 In this repository, a run fails when Codecov refuses its upload, so keep that secret valid.
 Pull requests from forks, which get no secrets, and Dependabot's pull requests are exempt, as is every run in a fork.
 Besides the actions, it pins the versions of two tools it installs: cargo-llvm-cov (`CARGO_LLVM_COV_VERSION`) and the Codecov CLI (the `version` input of the Codecov action).
-Bump those by hand, as with the actions (see "Updating workflows" below).
+Bump those by hand. Renovate updates only the actions (see "Updating workflows" below).
 
 ### Extended CI
 
@@ -137,24 +137,29 @@ This is done to:
 but we still want to resolve those alerts.
 2. Have access to new features. (But the point 1. is way more important).
 
+Renovate opens PRs for routine updates on Saturdays (see `renovate.jsonc`). PRs for vulnerability alerts
+in direct dependencies do not wait for Saturday. Transitive dependencies wait for the Saturday lock file refresh.
+You can also update the packages by hand.
+
 When bumping version with `npm update` packages will be updated according to `package.json` semantics.
 Updating this way will only update the lock file.
 If this is not enough, you can manually update `package.json` or `package-lock.json`.
 
 ### Updating workflows
 
-Note: There is no need to update workflows every release - this is used only for development purposes.
-This part should only be done if the current setup is insufficient
-(ex. there is a discovered vulnerability in current version, or there is a new feature).
+Renovate opens PRs for new versions of the actions and of the Ubuntu runners. It waits 90 days after a release, except for the ScyllaDB actions.
+Update an action by hand only if you cannot wait (ex. there is a discovered vulnerability in current version),
+or if Renovate does not update it (`dtolnay/rust-toolchain`).
 
 Currently GitHub workflows are fixed to specific commits. This is done to reduce the supply chain attack surface in this repository.
-When updating those workflows, to find the correct commit SHA for a new version, go to the action's repository on GitHub,
+When updating those workflows by hand, to find the correct commit SHA for a new version, go to the action's repository on GitHub,
 navigate to the desired release tag, and copy the full commit SHA from the tag's commit page.
 Remember to ensure the commit you are pinning to is not
 an [impostor commit](https://www.chainguard.dev/unchained/what-the-fork-imposter-commits-in-github-actions-and-ci-cd) - open the commit on GitHub page
 and ensure there is no `This commit does not belong to any branch on this repository` message at the top of the page.
 When updating the workflow you need to update both the `uses:` directive in workflow files and
 `Actions -> General -> Allow or block specified actions and reusable workflows` option in repository options.
+Renovate changes only the workflow files, so check that option for its PRs too.
 
 ## TypeScript migration
 

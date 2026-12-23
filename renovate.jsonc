@@ -1,20 +1,65 @@
 {
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
     "extends": [
-        "config:recommended"
+        "config:recommended",
+        "helpers:pinGitHubActionDigestsToSemver",
+        "group:allNonMajor"
+    ],
+    // This preset replaces the prBodyColumns below for npm and PyPI packages.
+    "ignorePresets": [
+        "mergeConfidence:age-confidence-badges"
     ],
     "commitBodyTable": true,
-    "description": "Renovate manages only the ScyllaDB version used by CI and the docs Python dependencies, hence the restricted `enabledManagers`.",
-    "enabledManagers": [
-        "custom.regex",
-        "pep621"
+    // Keep the PR body short: drop the config description, rebase checkbox, footer
+    // and inline release notes. The table links to the release notes instead.
+    "prBodyTemplate": "{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}",
+    "prBodyColumns": [
+        "Package",
+        "Type",
+        "Update",
+        "Change",
+        "Pending",
+        "Release notes"
     ],
+    "prBodyDefinitions": {
+        "Release notes": "{{#each releases}}{{#if releaseNotes.url}}[{{{version}}}]({{{releaseNotes.url}}}) {{/if}}{{/each}}"
+    },
+    // Let Renovate update examples/. The default list from config:recommended ignores it, and this list replaces the default.
+    "ignorePaths": [
+        "**/node_modules/**",
+        "**/bower_components/**",
+        "**/vendor/**",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/__fixtures__/**"
+    ],
+    "description": "Routine updates: Renovate opens update branches only on Saturdays. Vulnerability alert updates of direct dependencies do not wait for the schedule. Transitive dependencies wait for lock file maintenance.",
     // See https://crontab.cronhub.io/ for cheatsheet on crontab syntax and translation to natural language.
     "schedule": [
         "* * * * 6"
     ],
+    "lockFileMaintenance": {
+        "enabled": true,
+        "schedule": [
+            "* * * * 6"
+        ]
+    },
     // See https://docs.renovatebot.com/modules/manager/regex/ to learn how this works.
     "customManagers": [
+        {
+            "description": "Update the Ubuntu runners in the job matrices. The github-actions manager reads only runs-on.",
+            "customType": "regex",
+            "managerFilePatterns": [
+                "/^\\.github/workflows/.+\\.ya?ml$/"
+            ],
+            "matchStrings": [
+                "(?:host: +|- +)ubuntu-(?<currentValue>\\d+\\.\\d+(?:-arm)?)"
+            ],
+            "depNameTemplate": "ubuntu",
+            "datasourceTemplate": "github-runners",
+            "versioningTemplate": "docker"
+        },
         {
             "description": "Keep the ScyllaDB version used by our test clusters current. `semver` versioning is deliberate: it skips the truncated tags (`2026.3`), `latest` and prereleases that Docker Hub publishes alongside real releases, none of which are usable here - see the comments in `scylla_version.env`.",
             "customType": "regex",
@@ -29,17 +74,9 @@
             "versioningTemplate": "semver" // Prevents updates to tags other than full versions.
         }
     ],
-    "pep621": {
-        "lockFileMaintenance": {
-            "enabled": true,
-            "schedule": [
-                "* * * * 6"
-            ]
-        }
-    },
     "packageRules": [
         {
-            "description": "Update docs Python dependencies together, including transitive dependencies through lock file maintenance",
+            "description": "Update docs Python dependencies together, including transitive dependencies through lock file maintenance. The rules below move breaking updates to their own PRs.",
             "matchManagers": [
                 "pep621"
             ],
@@ -48,20 +85,145 @@
                 "docs/uv.lock"
             ],
             "rangeStrategy": "update-lockfile",
-            "groupName": "docs"
+            "groupName": "docs",
+            "groupSlug": "docs"
         },
         {
-            "description": "Keep the docs Python requirement aligned with the documentation build environment",
+            "description": "The docs-report action releases together with the docs theme. Update them in one PR. The rules below move breaking updates to their own PRs.",
             "matchManagers": [
-                "pep621"
+                "github-actions"
             ],
-            "matchFileNames": [
-                "docs/pyproject.toml"
+            "matchPackageNames": [
+                "scylladb/sphinx-scylladb-theme"
             ],
-            "matchDepTypes": [
-                "requires-python"
+            "groupName": "docs",
+            "groupSlug": "docs"
+        },
+        {
+            "description": "Keep breaking updates out of the weekly group. A 0.x minor update, such as 0.29 to 0.30, is breaking but has the type minor.",
+            "matchIsBreaking": true,
+            "groupName": null,
+            "groupSlug": null
+        },
+        {
+            "description": "Renovate does not see a 0.x minor update of a Python package as breaking. Keep it out of the weekly group too.",
+            "matchDatasources": [
+                "pypi"
+            ],
+            "matchCurrentVersion": "/^0\\./",
+            "matchUpdateTypes": [
+                "minor"
+            ],
+            "groupName": null,
+            "groupSlug": null
+        },
+        {
+            "description": "Change Cargo.toml and package.json only when a new version is out of range. Lock file maintenance does the in-range updates. The range of @types/node has no upper bound, so that driver users can choose the version. Lock file maintenance can therefore install a new major version of it.",
+            "matchManagers": [
+                "cargo",
+                "npm"
+            ],
+            "rangeStrategy": "replace"
+        },
+        {
+            "description": "Update the Node.js, Python and Java versions manually, in CI and in the package files. Node.js 20 is the oldest supported version, and Cassandra needs Java 8.",
+            "matchDepNames": [
+                "node",
+                "python",
+                "java-jdk"
             ],
             "enabled": false
+        },
+        {
+            "description": "Update the Rust Driver crates manually. We use them from crates.io or from git, and a new release often needs code changes.",
+            "matchManagers": [
+                "cargo"
+            ],
+            // The dep name is the crate name for every source. The package name is not.
+            "matchDepNames": [
+                "/^scylla(-.+)?$/"
+            ],
+            "enabled": false
+        },
+        {
+            "description": "Update Cassandra manually. Renovate can change only the docker-compose image, not the CCM version in .github/common/integration/action.yml. Cassandra 5 also needs Java 11 or later.",
+            "matchDepNames": [
+                "cassandra"
+            ],
+            "enabled": false
+        },
+        {
+            "description": "A new ScyllaDB version can break the tests. Keep it in its own PR, out of the weekly group.",
+            "matchDepNames": [
+                "scylladb/scylla"
+            ],
+            "groupName": null,
+            "groupSlug": null
+        },
+        {
+            "description": "The napi crates and @napi-rs/cli release together. Update them in one PR when a new version is out of range. Lock file maintenance does the in-range updates.",
+            "groupName": "napi-rs",
+            "matchPackageNames": [
+                "napi",
+                "napi-derive",
+                "napi-build",
+                "@napi-rs/cli"
+            ]
+        },
+        {
+            "description": "eslint and @eslint/js release together. Update them in one PR when a new version is out of range. Lock file maintenance does the in-range updates.",
+            "groupName": "eslint",
+            "matchPackageNames": [
+                "eslint",
+                "@eslint/js"
+            ]
+        },
+        {
+            "description": "tracing and tracing-subscriber must be compatible with each other. Update them in one PR when a new version is out of range. Lock file maintenance does the in-range updates.",
+            "groupName": "tracing",
+            "matchPackageNames": [
+                "tracing",
+                "tracing-subscriber"
+            ]
+        },
+        {
+            "description": "A new major version of upload-artifact can need a new major version of download-artifact. Update them in one PR. The rule for breaking updates removes the same group of config:recommended.",
+            "groupName": "GitHub Artifact Actions",
+            "matchManagers": [
+                "github-actions"
+            ],
+            "matchPackageNames": [
+                "actions/download-artifact",
+                "actions/upload-artifact"
+            ],
+            "matchUpdateTypes": [
+                "major"
+            ]
+        },
+        {
+            "description": "Wait 90 days before an action update, because a new release can be bad or compromised. A branch has no release date, so Renovate never updates dtolnay/rust-toolchain, which is pinned to the stable branch. Update it manually.",
+            "matchManagers": [
+                "github-actions"
+            ],
+            "minimumReleaseAge": "90 days"
+        },
+        {
+            "description": "Wait 90 days for the runners in the job matrices too. The custom manager reads them, so the rule above does not apply. The same wait keeps all runners in one PR.",
+            "matchDatasources": [
+                "github-runners"
+            ],
+            "minimumReleaseAge": "90 days"
+        },
+        {
+            "description": "Skip wait period for scylladb actions.",
+            "matchManagers": [
+                "github-actions"
+            ],
+            "matchPackageNames": [
+                "/^scylladb-actions\\//",
+                "/^scylladb\\//"
+            ],
+            "minimumReleaseAge": null
         }
     ]
 }
