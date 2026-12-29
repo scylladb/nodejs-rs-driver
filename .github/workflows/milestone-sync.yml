@@ -12,14 +12,15 @@ on:
   issues:
     types: [opened, closed, reopened, milestoned, demilestoned]
 
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
+permissions: {}
 
 jobs:
   sync-manual:
     if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     uses: scylladb-actions/workflows/.github/workflows/milestone-sync-reusable.yml@ca30aab7856d06e65f7bf79071812addbc93e48d
     with:
       milestone: ${{ inputs.milestone }}
@@ -29,6 +30,10 @@ jobs:
 
   sync-automatic:
     if: github.event_name != 'workflow_dispatch'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     uses: scylladb-actions/workflows/.github/workflows/milestone-sync-reusable.yml@ca30aab7856d06e65f7bf79071812addbc93e48d
     with:
       config-path: .github/milestone-sync/config.yaml
