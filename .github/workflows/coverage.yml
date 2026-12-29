@@ -72,8 +72,8 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      # Not .github/common/setup: its own checkout keeps the job's token
-      # configured for git, within reach of the build and the tests.
+      # Not .github/common/setup: this job has already checked out the code,
+      # and it also needs llvm-tools and the npm cache.
       - name: Install Rust
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
