@@ -27,10 +27,12 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
     - name: Install
-      uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+      uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
       with:
         toolchain: stable
-        targets: ${{ inputs.target }}
+        target: ${{ inputs.target }}
+        cache: false
+        build-warnings: warn
     - name: Install dependencies
       shell: bash
       run: npm i

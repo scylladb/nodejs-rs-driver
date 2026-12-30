@@ -75,10 +75,12 @@ jobs:
       # Not .github/common/setup: this job has already checked out the code,
       # and it also needs llvm-tools and the npm cache.
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           toolchain: stable
           components: llvm-tools-preview
+          cache: false
+          build-warnings: warn
       # Built from crates.io rather than fetched by an install action, which
       # would be one more third-party action for the repository's list of
       # allowed actions to cover. The build takes about a minute, so the binary
