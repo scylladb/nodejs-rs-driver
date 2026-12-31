@@ -5,8 +5,6 @@ use napi::{
     bindgen_prelude::{JsObjectValue, Object, ToNapiValue, check_status},
 };
 
-use crate::utils::js_instance::JsInstance;
-
 /// This macro creates a struct with a defined list of field,
 /// that can be used as an return value to JS exposed function.
 ///
@@ -175,20 +173,6 @@ where
             _p: PhantomData,
         }
     }
-
-    /// Builds the JS object this map describes, tagged as the record `C`.
-    ///
-    /// Returning a `NamedMap` from a `#[napi]` function does not need this - napi converts it at
-    /// the boundary. It is for the callers that have to keep hold of the object afterwards, such
-    /// as the record caches, which cannot pin something they never had as a value.
-    pub(crate) fn into_jsinstance<'env, C>(
-        self,
-        env: &'env Env,
-    ) -> napi::Result<JsInstance<'env, C>> {
-        let raw = unsafe { ToNapiValue::to_napi_value(env.raw(), self)? };
-        let object = Object::from_raw(env.raw(), raw);
-        Ok(JsInstance::from_object(object))
-    }
 }
 
 impl<K, V, W> ToNapiValue for NamedMap<K, V, W>
@@ -197,6 +181,10 @@ where
     W: ToNapiValue,
     V: Into<W>,
 {
+    /// Defines each key as an own data property, as `Object.defineProperty` does. An assignment
+    /// would call the prototype setter for the key `__proto__`: its value would become the
+    /// prototype of the object, and the object would get no own key of this name.
+    ///
     /// # Safety
     ///
     /// Valid pointer to napi env must be provided
@@ -206,10 +194,23 @@ where
     ) -> napi::Result<napi::sys::napi_value> {
         let env = Env::from_raw(env);
         let mut obj = Object::new(&env)?;
-
-        for (key, val) in val.map.into_iter() {
-            obj.set_named_property(key.as_ref(), val.into())?;
-        }
+        // The attributes of a property that an assignment creates. The default of N-API is none
+        // of them. The names stay UTF-8 names, as with `set_named_property`: in a release bench,
+        // names made with `napi_create_string_utf8` made the first metadata calls slower.
+        let attributes = napi::PropertyAttributes::Writable
+            | napi::PropertyAttributes::Enumerable
+            | napi::PropertyAttributes::Configurable;
+        let properties = val
+            .map
+            .into_iter()
+            .map(|(key, val)| {
+                Ok(napi::Property::new()
+                    .with_utf8_name(key.as_ref())?
+                    .with_napi_value(&env, val.into())?
+                    .with_property_attributes(attributes))
+            })
+            .collect::<napi::Result<Vec<_>>>()?;
+        obj.define_properties(&properties)?;
 
         Ok(obj.raw())
     }

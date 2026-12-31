@@ -19,3 +19,7 @@ query-trace.js
 query-trace.d.ts
 index.js
 index.d.ts
+cluster-snapshot.js
+cluster-snapshot.d.ts
+keyspace-metadata.js
+keyspace-metadata.d.ts

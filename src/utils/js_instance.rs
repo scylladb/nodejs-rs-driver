@@ -33,15 +33,6 @@ impl<'env, C> JsInstance<'env, C> {
     pub(crate) fn into_object(self) -> Object<'env> {
         self.object
     }
-
-    /// The raw `napi_env` this handle was created in.
-    ///
-    /// This is the only way to determine which N-API environment a `JsInstance` actually belongs
-    /// to. Callers that hand a `JsInstance` to an API expecting a specific `Env` must compare
-    /// this against that `Env`'s `env.raw()` themselves.
-    pub(crate) fn env_raw(&self) -> sys::napi_env {
-        self.object.value().env
-    }
 }
 
 impl<C> ToNapiValue for JsInstance<'_, C> {

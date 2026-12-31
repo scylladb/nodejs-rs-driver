@@ -1,0 +1,33 @@
+# Root check of native code (issue 701).
+#
+# A strong N-API reference is a GC root. When native code keeps one to an object that user code
+# can reach, a user property on that object can keep a dropped Client alive. So these types and
+# functions are banned. Each allowed use has an #[expect] with the reason next to it.
+#
+# A path that does not resolve gives only a warning. So src/root_ban_canaries.rs uses each path
+# once, under an #[expect]: if a path stops resolving, the expectation fails, and so does
+# `npm run full-clippy`. Add a canary for each new path here.
+disallowed-types = [
+    { path = "napi::bindgen_prelude::Reference", reason = "a strong reference is a GC root" },
+    { path = "napi::bindgen_prelude::WeakReference", reason = "upgrade() gives a strong reference" },
+    { path = "napi::bindgen_prelude::SharedReference", reason = "it holds a strong reference" },
+    { path = "napi::bindgen_prelude::ObjectRef", reason = "a strong reference is a GC root" },
+    { path = "napi::bindgen_prelude::FunctionRef", reason = "a strong reference is a GC root" },
+    { path = "napi::UnknownRef", reason = "a strong reference is a GC root" },
+    { path = "napi::SymbolRef", reason = "a strong reference is a GC root" },
+    { path = "napi::JsDeferred", reason = "a deferred keeps its Promise alive" },
+    { path = "napi::threadsafe_function::ThreadsafeFunction", reason = "a TSFN keeps its function alive" },
+    { path = "napi::sys::napi_ref", reason = "a raw reference can be a GC root" },
+    { path = "napi::sys::napi_ref__", reason = "a raw reference can be a GC root" },
+]
+disallowed-methods = [
+    { path = "napi::sys::napi_create_reference", reason = "a strong reference is a GC root" },
+    { path = "napi::bindgen_prelude::Object::create_ref", reason = "a strong reference is a GC root" },
+    { path = "napi::bindgen_prelude::Function::create_ref", reason = "a strong reference is a GC root" },
+    { path = "napi::bindgen_prelude::Function::build_threadsafe_function", reason = "a TSFN keeps its function alive" },
+    { path = "napi::Unknown::create_ref", reason = "a strong reference is a GC root" },
+    { path = "napi::JsSymbol::create_ref", reason = "a strong reference is a GC root" },
+    { path = "napi::JsExternal::create_ref", reason = "a strong reference is a GC root" },
+    { path = "napi::bindgen_prelude::JavaScriptClassExt::into_reference", reason = "a strong reference is a GC root" },
+    { path = "napi::Env::create_deferred", reason = "a deferred keeps its Promise alive" },
+]

@@ -8,10 +8,12 @@ import type { QueryTrace } from "./metadata/query-trace";
 import type { TableMetadata } from "./metadata/table-metadata";
 import type { MaterializedView } from "./metadata/materialized-view";
 import type { Udt } from "./metadata/user-defined-type";
+import type { KeyspaceMetadata } from "./metadata/keyspace-metadata";
 import type { CqlValue } from "../main";
 import type Encoder = require("./encoder");
 import type { ColumnInfo } from "./types/cql-utils";
 import { FrameWriter } from "./frame-writer";
+import { ClusterSnapshot } from "./metadata/cluster-snapshot";
 
 /** A native prepared handle and its bind metadata: (expected type, variable name) pairs. */
 type PreparedHandleWithBindMetadata = [
@@ -44,6 +46,11 @@ export class RustSession {
     readonly #inner: rust.ExternalObject<rust.SessionWrapper>;
     readonly #encoder: Encoder;
     readonly #frameWriter: FrameWriter;
+    /**
+     * The JS objects of the last cluster state that a metadata call read.
+     * See {@link ClusterSnapshot}: the caches live here, not in native code.
+     */
+    #snapshot: ClusterSnapshot | null = null;
 
     private constructor(
         inner: rust.ExternalObject<rust.SessionWrapper>,
@@ -210,12 +217,34 @@ export class RustSession {
         return rust.sessionGetTracingInfo(this.#inner, tracingId);
     }
 
+    /**
+     * The snapshot of the current cluster state. It is the cached one, unless the Rust driver
+     * published a new cluster state since the last call. One native call, which creates no JS
+     * object when nothing changed. A new cluster state costs one more native call, which frees
+     * the state of the old snapshot.
+     */
+    #currentSnapshot(): ClusterSnapshot {
+        const fresh = rust.sessionClusterState(
+            this.#inner,
+            this.#snapshot?.handle,
+        );
+        if (fresh !== null) {
+            if (this.#snapshot !== null) {
+                // Nothing reads the old snapshot again, so its state can go now, and not at a GC.
+                // Its keyspace objects hold a handle of their own.
+                rust.clusterStateRelease(this.#snapshot.handle);
+            }
+            this.#snapshot = new ClusterSnapshot(fresh);
+        }
+        return this.#snapshot!;
+    }
+
     getAllHosts(): HostMap {
-        return rust.sessionGetAllHosts(this.#inner);
+        return this.#currentSnapshot().hostMap();
     }
 
     getReplicas(keyspace: string, table: string, token: bigint): Replica[] {
-        return rust.sessionGetReplicas(this.#inner, keyspace, table, token);
+        return this.#currentSnapshot().replicas(keyspace, table, token);
     }
 
     /**
@@ -239,26 +268,35 @@ export class RustSession {
         return rust.sessionGetRingTokens(this.#inner);
     }
 
-    getKeyspaceMetadata(name: string): rust.KeyspaceWrapper | null {
-        return rust.sessionGetKeyspaceMetadata(this.#inner, name);
+    getKeyspaceMetadata(name: string): KeyspaceMetadata | null {
+        return this.#currentSnapshot().keyspace(name);
     }
 
-    getAllKeyspaces(): Readonly<Record<string, rust.KeyspaceWrapper>> {
-        return rust.sessionGetAllKeyspaces(this.#inner);
+    getAllKeyspaces(): Readonly<Record<string, KeyspaceMetadata>> {
+        return this.#currentSnapshot().keyspaces();
     }
+
+    // The three lookups below go through the cached keyspace, so that they return the same
+    // objects as the keyspace's own getters.
 
     getTable(keyspace: string, table: string): TableMetadata | null {
-        return rust.sessionGetTable(this.#inner, keyspace, table);
+        return (
+            this.#currentSnapshot().keyspace(keyspace)?.getTable(table) ?? null
+        );
     }
 
     getMaterializedView(
         keyspace: string,
         view: string,
     ): MaterializedView | null {
-        return rust.sessionGetMaterializedView(this.#inner, keyspace, view);
+        return (
+            this.#currentSnapshot()
+                .keyspace(keyspace)
+                ?.getMaterializedView(view) ?? null
+        );
     }
 
     getUdt(keyspace: string, name: string): Udt | null {
-        return rust.sessionGetUdt(this.#inner, keyspace, name);
+        return this.#currentSnapshot().keyspace(keyspace)?.getUdt(name) ?? null;
     }
 }

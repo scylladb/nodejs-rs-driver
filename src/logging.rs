@@ -17,6 +17,10 @@ use crate::async_bridge;
 use crate::errors::{ConvertedError, ConvertedResult, JsResult, make_js_error, with_custom_error};
 
 /// A JS log callback: `(level, target, message, furtherInfo) => void`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "lib/client.ts passes a callback that reaches the client through a WeakRef only"
+)]
 type LogCallback = FunctionRef<FnArgs<(String, String, String, String)>, ()>;
 
 /// A callback registered by one client, together with the minimum severity

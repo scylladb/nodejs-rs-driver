@@ -31,6 +31,15 @@ describe("define_rust_to_js_convertible_object and NamedMap", function () {
         });
     });
 
+    describe("NamedMap with the key __proto__", function () {
+        it("should define __proto__ as an own key", function () {
+            const result = rust.testsNamedMapProtoKey();
+            assert.sameMembers(Object.keys(result), ["__proto__", "a"]);
+            assert.strictEqual(Object.getPrototypeOf(result), Object.prototype);
+            assert.deepEqual(result["__proto__"], { x: 1, y: 2 });
+        });
+    });
+
     describe("NamedMap with From conversion (tuple -> struct)", function () {
         it("should convert values via From and return nested objects", function () {
             const result = rust.testsNamedMapWithConversion();

@@ -22,15 +22,13 @@ impl SessionWrapper {
         table: String,
     ) -> JsResult<JsInstance<'env, js_constructible_class::Token>> {
         with_custom_error(|| {
-            self.with_cluster_snapshot(env, |snapshot| {
-                let token = snapshot.inner.compute_token_preserialized(
-                    &keyspace,
-                    &table,
-                    &components.inner,
-                )?;
-                let value = BigInt::from(token.value());
-                build_token(env, FnArgs::from((value,))).map_err(ConvertedError::from)
-            })
+            let token = self.inner.get_cluster_state().compute_token_preserialized(
+                &keyspace,
+                &table,
+                &components.inner,
+            )?;
+            let value = BigInt::from(token.value());
+            build_token(env, FnArgs::from((value,))).map_err(ConvertedError::from)
         })
     }
 }
@@ -57,18 +55,16 @@ impl SessionWrapper {
         env: &'env Env,
     ) -> JsResult<Vec<JsInstance<'env, js_constructible_class::Token>>> {
         with_custom_error(|| {
-            self.with_cluster_snapshot(env, |snapshot| {
-                snapshot
-                    .inner
-                    .replica_locator()
-                    .ring()
-                    .iter()
-                    .map(|(token, _)| {
-                        build_token(env, FnArgs::from((BigInt::from(token.value()),)))
-                            .map_err(ConvertedError::from)
-                    })
-                    .collect::<ConvertedResult<Vec<_>>>()
-            })
+            self.inner
+                .get_cluster_state()
+                .replica_locator()
+                .ring()
+                .iter()
+                .map(|(token, _)| {
+                    build_token(env, FnArgs::from((BigInt::from(token.value()),)))
+                        .map_err(ConvertedError::from)
+                })
+                .collect::<ConvertedResult<Vec<_>>>()
         })
     }
 }

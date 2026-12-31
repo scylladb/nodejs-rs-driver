@@ -42,6 +42,12 @@ export interface QueryExecutor {}
 /** Opaque native session. JS uses it with the `session*` functions. */
 export interface SessionWrapper {}
 
+/**
+ * Opaque native cluster state, with Rust data only. JS reads it with the `clusterState*`
+ * functions, and caches the objects that they build.
+ */
+export interface ClusterStateHandle {}
+
 // ---------------------------------------------------------------------------
 // Types for objects produced by define_rust_to_js_convertible_object.
 // These are plain JS objects returned from Rust to JS

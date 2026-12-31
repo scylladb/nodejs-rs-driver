@@ -1,7 +1,7 @@
 pub mod config;
 use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use config::SessionOptions;
@@ -17,14 +17,12 @@ use scylla::statement::{Consistency, SerialConsistency, Statement};
 
 use crate::async_bridge::{BridgedPromise, JsAsyncResult};
 use crate::errors::{ConvertedError, ConvertedResult, make_js_error};
-use crate::metadata::state::ClusterSnapshot;
 use crate::requests::request::{BatchKind, PreparedStatementWrapper, QueryOptionsObj};
 use crate::result::{NextPage, QueryResultWrapper, ResultMetadataTracker};
 use crate::session::config::configure_session_builder;
 use crate::types::encoded_data::{BatchValuesWrapper, SerializedValuesWrapper};
 use crate::types::type_wrappers::ComplexType;
 use crate::utils::bigint_to_i64;
-use crate::utils::js_thread_only::JsThreadOnly;
 
 /// The session of the driver.
 ///
@@ -34,11 +32,12 @@ use crate::utils::js_thread_only::JsThreadOnly;
 /// JS uses the session in each execution, so this cost adds up.
 /// JS calls the methods through the `session_*` functions, for example
 /// [`session_execute_prepared_single_page`].
+///
+/// The session holds Rust data only. JS caches the metadata objects that it builds from the
+/// cluster state, in `lib/metadata/cluster-snapshot.ts`. See
+/// [`crate::metadata::state::ClusterStateHandle`].
 pub struct SessionWrapper {
     pub(crate) inner: Arc<Session>,
-    /// Cache of the last `ClusterSnapshot` that was computed, alongside the `Arc<ClusterState>`
-    /// pointer it was built from.
-    cluster_snapshot: Mutex<Option<JsThreadOnly<ClusterSnapshot>>>,
 }
 
 /// This object allows executing queries for following pages of the result,
@@ -207,7 +206,6 @@ impl SessionWrapper {
                 validate_local_datacenter(&session, local_datacenter.as_deref())?;
                 Ok(SessionWrapper {
                     inner: Arc::new(session),
-                    cluster_snapshot: Mutex::new(None),
                 })
             })
         })
@@ -836,55 +834,6 @@ fn validate_local_datacenter(
     };
 
     Err(ConvertedError::from(InvalidLocalDatacenter(message)))
-}
-
-impl SessionWrapper {
-    /// Refreshes the cached `ClusterSnapshot` if the Rust driver has produced a newer
-    /// `Arc<ClusterState>` since the last access, then invokes `f` with the up-to-date snapshot,
-    /// while still holding the cache's lock.
-    ///
-    /// `ClusterState` snapshots produced by the Rust driver are never mutated in place:
-    /// whenever the driver refreshes cluster topology/schema metadata in the background,
-    /// it produces a brand new `Arc<ClusterState>`, leaving any previously handed out
-    /// `Arc` untouched. This lets us detect whether our cached snapshot is stale by
-    /// comparing Arc pointers (`Arc::ptr_eq`):
-    /// - if the pointers match, nothing changed since the last access, so we reuse the
-    ///   cached `ClusterSnapshot` (avoiding rebuilding)
-    /// - if the pointers differ, the snapshot is stale, so we build (and cache) a new
-    ///   `ClusterSnapshot` from the fresh `Arc<ClusterState>`.
-    ///
-    /// This approach helps avoid any ABA problems: if the driver refreshes the cluster state
-    /// multiple times between two calls to this function, we will still detect that the cached
-    /// snapshot is stale, because we keep the cached `Arc` alive.
-    pub(crate) fn with_cluster_snapshot<T>(
-        &self,
-        env: &Env,
-        f: impl FnOnce(&ClusterSnapshot) -> ConvertedResult<T>,
-    ) -> ConvertedResult<T> {
-        let mut cache_guard = self
-            .cluster_snapshot
-            .lock()
-            .expect("poisoning impossible due to process-aborting panics");
-        let rust_cluster_state = self.inner.get_cluster_state();
-
-        let cached_state = cache_guard.as_ref().map(|cached| cached.get(env));
-
-        if cached_state
-            .is_none_or(|cached_state| !Arc::ptr_eq(&rust_cluster_state, &cached_state.inner))
-        {
-            *cache_guard = Some(JsThreadOnly::new(
-                ClusterSnapshot::new(rust_cluster_state, env)?,
-                env,
-            ));
-        }
-
-        let snapshot = cache_guard
-            .as_ref()
-            .expect("cluster snapshot was just initialized above, if it was previously None or the cached state was invalid")
-            .get(env);
-
-        f(snapshot)
-    }
 }
 
 /// Macro to allow applying options to any query type

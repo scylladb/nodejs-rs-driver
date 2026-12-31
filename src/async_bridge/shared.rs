@@ -83,6 +83,10 @@ thread_local! {
 }
 
 /// No argument no return value, weak ThreadSafeFunction type.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the TSFN wraps a no-op function that no JS code gets"
+)]
 pub(super) type Tsfn =
     napi::threadsafe_function::ThreadsafeFunction<(), (), (), Status, false, true>;
 
