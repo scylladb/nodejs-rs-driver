@@ -27,7 +27,6 @@ We split the CI into two parts:
 
 We also have additional CI, that can be run occasionally:
 
-- benchmarks (can be triggered manually)
 - documentation release (triggered on pushes to main)
 
 ### Regular CI
