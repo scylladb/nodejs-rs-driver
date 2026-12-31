@@ -64,6 +64,9 @@ The following options' remain unchanged:
 - `serialConsistency`
 - `timestamp`
 
+`autoPage` applies to `eachRow()` only. `stream()` ignores it and always applies backpressure.
+In the Apache `cassandra-driver`, `stream()` with `autoPage: true` fetches all pages at once.
+
 The following option is no longer supported:
 
 - `graphOptions`: those options configure DSx specific features, that are not supported in this driver
