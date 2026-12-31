@@ -8,6 +8,7 @@ npm
 .prettierignore
 .prettierrc
 rustfmt.toml
+clippy.toml
 yarn.lock
 benchmark
 examples
