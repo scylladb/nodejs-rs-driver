@@ -37,8 +37,17 @@ is enabled in your ScyllaDB configuration (`authenticator: PasswordAuthenticator
 
 ## SSL/TLS
 
-To connect over SSL, provide an `sslOptions` object. The SSL options are passed directly to Node.js's
-[`tls.connect()`](https://nodejs.org/api/tls.html#tlsconnectoptions-callback):
+To connect over SSL, provide an `sslOptions` object. The option names follow the options of Node.js's
+[`tls.connect()`](https://nodejs.org/api/tls.html#tlsconnectoptions-callback). But the driver does not use
+the Node.js `tls` module: the Rust driver makes each TLS connection with OpenSSL. As a result:
+
+- The driver supports only some of the `tls.connect()` options. The `SslOptions` class in the API reference
+  lists them.
+- Some defaults differ from Node.js. For example, without `ca`, the driver trusts the CA certificates of the
+  system (the OpenSSL default), not the CA list that Node.js bundles. A `ca` value replaces these CA
+  certificates, as in Node.js.
+
+For example:
 
 ```javascript
 const fs = require('fs');
@@ -62,12 +71,12 @@ const { Client } = require('@scylladb/driver');
 
 Common SSL options:
 
-| Option               | Description                                                   |
-|----------------------|---------------------------------------------------------------|
-| `ca`                 | CA certificate (Buffer or string) to verify the server cert  |
-| `cert`               | Client certificate for mutual TLS authentication             |
-| `key`                | Client private key for mutual TLS authentication             |
-| `rejectUnauthorized` | Whether to reject connections with invalid certificates       |
+| Option               | Description                                                               |
+|----------------------|---------------------------------------------------------------------------|
+| `ca`                 | CA certificate (Buffer or string) to verify the server cert              |
+| `cert`               | Client certificate for mutual TLS authentication                         |
+| `key`                | Client private key for mutual TLS authentication                         |
+| `rejectUnauthorized` | Whether to reject connections with invalid certificates (default: `true`) |
 
 ## Using Both Authentication and SSL
 
