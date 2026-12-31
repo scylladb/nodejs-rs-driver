@@ -1,5 +1,6 @@
 "use strict";
 const { assert } = require("chai");
+const { EventEmitter } = require("events");
 const { SocketAddress } = require("net");
 const { Host, HostMap } = require("../../lib/host");
 const Uuid = require("../../lib/types/uuid");
@@ -64,6 +65,14 @@ describe("Host", function () {
             assert.isNull(host.datacenter);
             assert.isNull(host.rack);
         });
+
+        it("should not make an EventEmitter", function () {
+            const host = makeHost("127.0.0.1", 9042, "dc1", "rack1", 1);
+
+            // The driver emits no event on a Host, so it has no method to add a listener.
+            assert.notInstanceOf(host, EventEmitter);
+            assert.isUndefined(host.on);
+        });
     });
 
     describe("addressToString()", function () {
@@ -90,6 +99,14 @@ describe("HostMap", function () {
             assert.strictEqual(hostMap.length, 0);
             assert.deepEqual(hostMap.keys(), []);
             assert.deepEqual(hostMap.values(), []);
+        });
+
+        it("should not make an EventEmitter", function () {
+            const hostMap = new HostMap({});
+
+            // The driver emits no event on a HostMap, so it has no method to add a listener.
+            assert.notInstanceOf(hostMap, EventEmitter);
+            assert.isUndefined(hostMap.on);
         });
 
         it("should build a HostMap keyed by the host ids", function () {
