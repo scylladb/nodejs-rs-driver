@@ -74,3 +74,14 @@ impl From<(i32, i32)> for Coord {
         Coord { x, y }
     }
 }
+
+/// Returns a `NamedMap` with an object under the key `__proto__`, and one under the key `a`.
+/// JS gives an assignment to the key `__proto__` a special meaning, so the test checks how the
+/// map defines this key.
+#[napi]
+pub fn tests_named_map_proto_key() -> NamedMap<String, (i32, i32), Coord> {
+    let mut m = HashMap::new();
+    m.insert("__proto__".to_string(), (1i32, 2i32));
+    m.insert("a".to_string(), (3i32, 4i32));
+    NamedMap::new(m)
+}
