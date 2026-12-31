@@ -38,6 +38,24 @@ Missing IDs still use asynchronous `crypto.randomBytes()`. With both IDs supplie
 the UUID is generated before the method returns; only callback delivery is deferred.
 Use the overload without a callback when you need an immediate return value.
 
+## InetAddress.fromString
+
+The Apache `cassandra-driver` turns an empty string, `null` and `undefined` into
+the address `0.0.0.0`. This driver throws a `TypeError` instead, as it does for any
+other string that is not an IP address.
+
+The Apache `cassandra-driver` also accepts some malformed IPv6 strings, such as
+`1:2:3`, `1::2::3` and `1:::2`. It returns an address with bytes that do not
+match the string. For `12345::1` and `::ffff:256.1.1.1`, it throws a `RangeError`.
+This driver throws a `TypeError` for all of these strings.
+
+A `null` value bound to an `inet` parameter is still sent as a null cell.
+An `undefined` value is sent as an unset value by default, because the option
+`encoding.useUndefinedAsUnset` is `true`. With `false`, it is sent as a null cell.
+In both cases, the driver does not call `InetAddress.fromString`.
+A string bound to an `inet` parameter goes through `InetAddress.fromString`,
+so it gets the same check.
+
 ## Shutdown behavior
 
 In the Apache `cassandra-driver`, you can explicitly close the connection to the database using `client.shutdown()`.
